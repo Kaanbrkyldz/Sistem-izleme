@@ -97,8 +97,38 @@ public static class Updater
 	/// <summary>Downloads next to the running exe (same volume, so the swap is a rename) and verifies SHA256.</summary>
 	public static async Task<string> DownloadAsync(UpdateInfo update, string exePath, IProgress<int>? progress = null)
 	{
-		string target = exePath + ".new";
-		using (HttpResponseMessage resp = await Http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead))
+		string target = FreeName(exePath, ".new");
+		try
+		{
+			await DownloadToAsync(update.DownloadUrl, target, progress);
+		}
+		catch
+		{
+			try
+			{
+				File.Delete(target); // no half-downloaded leftovers
+			}
+			catch
+			{
+			}
+			throw;
+		}
+		string hash;
+		await using (FileStream fs = File.OpenRead(target))
+		{
+			hash = Convert.ToHexString(await SHA256.HashDataAsync(fs));
+		}
+		if (!hash.Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
+		{
+			File.Delete(target);
+			throw new InvalidDataException("İndirilen dosya doğrulanamadı (SHA256 eşleşmedi).");
+		}
+		return target;
+	}
+
+	private static async Task DownloadToAsync(string url, string target, IProgress<int>? progress)
+	{
+		using (HttpResponseMessage resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
 		{
 			resp.EnsureSuccessStatusCode();
 			long total = resp.Content.Headers.ContentLength ?? 0;
@@ -117,27 +147,33 @@ public static class Updater
 				}
 			}
 		}
-		string hash;
-		await using (FileStream fs = File.OpenRead(target))
+	}
+
+	/// <summary>
+	/// <paramref name="exePath"/> + suffix, or a unique variant when a leftover with that name cannot be removed
+	/// (still locked by the exiting old version, OneDrive uploading it, antivirus scanning it).
+	/// </summary>
+	private static string FreeName(string exePath, string suffix)
+	{
+		string path = exePath + suffix;
+		try
 		{
-			hash = Convert.ToHexString(await SHA256.HashDataAsync(fs));
+			if (File.Exists(path))
+			{
+				File.Delete(path);
+			}
+			return path;
 		}
-		if (!hash.Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			File.Delete(target);
-			throw new InvalidDataException("İndirilen dosya doğrulanamadı (SHA256 eşleşmedi).");
+			return exePath + "." + DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6) + suffix;
 		}
-		return target;
 	}
 
 	/// <summary>Running exe -> .old, verified download -> exe; rolls back if the second rename fails.</summary>
 	public static void Swap(string exePath, string newFile)
 	{
-		string old = exePath + ".old";
-		if (File.Exists(old))
-		{
-			File.Delete(old);
-		}
+		string old = FreeName(exePath, ".old");
 		File.Move(exePath, old); // Windows allows renaming a running exe, not overwriting it
 		try
 		{
@@ -155,13 +191,34 @@ public static class Updater
 		Process.Start(new ProcessStartInfo(exePath, RestartArg) { UseShellExecute = false });
 	}
 
-	/// <summary>Removes the previous version left by an update; it is locked until that process exits.</summary>
+	/// <summary>
+	/// Removes leftovers of earlier updates ("X.exe.old", "X.exe.&lt;stamp&gt;.old", same for .new).
+	/// Locked ones (old version still exiting, OneDrive upload) are skipped; the next call gets them.
+	/// </summary>
 	public static void CleanupOld(string exePath)
 	{
+		string? dir = Path.GetDirectoryName(exePath);
+		if (dir == null)
+		{
+			return;
+		}
+		string prefix = Path.GetFileName(exePath) + ".";
 		try
 		{
-			File.Delete(exePath + ".old");
-			File.Delete(exePath + ".new");
+			foreach (string file in Directory.EnumerateFiles(dir))
+			{
+				string name = Path.GetFileName(file);
+				if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && (name.EndsWith(".old", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".new", StringComparison.OrdinalIgnoreCase)))
+				{
+					try
+					{
+						File.Delete(file);
+					}
+					catch
+					{
+					}
+				}
+			}
 		}
 		catch
 		{

@@ -201,6 +201,13 @@ public sealed class MainForm : Form
 		_updateTimer.Start();
 		await SyncAutostartAsync();
 		await CheckUpdateAsync();
+		// the previous version may still have been exiting at startup; its .old is free a minute later
+		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
+		_ = Task.Run(async () =>
+		{
+			await Task.Delay(TimeSpan.FromMinutes(1));
+			Updater.CleanupOld(exe);
+		});
 	}
 
 	/// <summary>Reflects the task's real state; if it exists, re-points it at this exe (the exe may have moved).</summary>
@@ -457,6 +464,8 @@ public sealed class MainForm : Form
 		{
 			return;
 		}
+		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
+		_ = Task.Run(() => Updater.CleanupOld(exe)); // retry leftovers that were locked at startup
 		UpdateInfo? update = await Updater.CheckAsync(Updater.Current);
 		if (update == null || _closing || update.Version == _update?.Version)
 		{
