@@ -23,6 +23,7 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 - Alarm: CPU veya GPU eşiği aşınca bildirim
 - **Mini mod**: her zaman üstte duran küçük pencere
 - Simge durumuna küçültünce saatin yanına iner
+- **Windows ile başlat**: açıksa bilgisayar açılınca onay sormadan tepside başlar (Görev Zamanlayıcı)
 - **Otomatik güncelleme**: yeni sürüm çıkınca üstte mavi "Güncelleme var" düğmesi belirir; tıklayınca indirip doğrular ve kendini yeniden başlatır
 
 ## Notlar

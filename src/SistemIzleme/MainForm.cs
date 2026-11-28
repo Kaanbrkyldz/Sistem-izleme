@@ -105,8 +105,18 @@ public sealed class MainForm : Form
 
 	private DateTime _lastAlarm = DateTime.MinValue;
 
-	public MainForm()
+	private readonly Toggle _autostart = new Toggle("Windows ile başlat");
+
+	private bool _syncingAutostart;
+
+	private bool _hiddenStartPending;
+
+	private bool _started;
+
+	/// <param name="startHidden">Started by the logon task: run in the tray without showing the window.</param>
+	public MainForm(bool startHidden = false)
 	{
+		_hiddenStartPending = startHidden;
 		Text = "Sistem İzleme — Sıcaklık ve Güç";
 		BackColor = Bg;
 		ForeColor = TextMain;
@@ -130,11 +140,7 @@ public sealed class MainForm : Form
 		};
 		base.Shown += async delegate
 		{
-			_status.Text = "Sensörler yükleniyor…";
-			await RefreshAsync();
-			_timer.Start();
-			_updateTimer.Start();
-			await CheckUpdateAsync();
+			await StartAsync();
 		};
 		_updateTimer.Tick += async delegate
 		{
@@ -163,6 +169,68 @@ public sealed class MainForm : Form
 
 	[System.Runtime.InteropServices.DllImport("psapi.dll")]
 	private static extern bool EmptyWorkingSet(IntPtr process);
+
+	protected override void SetVisibleCore(bool value)
+	{
+		if (_hiddenStartPending && value)
+		{
+			// first show requested by Application.Run: create the window but stay in the tray
+			_hiddenStartPending = false;
+			if (!base.IsHandleCreated)
+			{
+				CreateHandle();
+			}
+			base.SetVisibleCore(false);
+			BeginInvoke(async () => await StartAsync());
+			return;
+		}
+		base.SetVisibleCore(value);
+	}
+
+	/// <summary>Runs once, from Shown or from a hidden (tray) start.</summary>
+	private async Task StartAsync()
+	{
+		if (_started)
+		{
+			return;
+		}
+		_started = true;
+		_status.Text = "Sensörler yükleniyor…";
+		await RefreshAsync();
+		_timer.Start();
+		_updateTimer.Start();
+		await SyncAutostartAsync();
+		await CheckUpdateAsync();
+	}
+
+	/// <summary>Reflects the task's real state; if it exists, re-points it at this exe (the exe may have moved).</summary>
+	private async Task SyncAutostartAsync()
+	{
+		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
+		bool on = await Task.Run(() => Autostart.IsEnabled() && Autostart.Enable(exe));
+		_syncingAutostart = true;
+		_autostart.Checked = on;
+		_syncingAutostart = false;
+	}
+
+	private async Task ToggleAutostartAsync()
+	{
+		if (_syncingAutostart)
+		{
+			return;
+		}
+		bool want = _autostart.Checked;
+		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
+		bool ok = await Task.Run(() => want ? Autostart.Enable(exe) : Autostart.Disable());
+		if (ok)
+		{
+			return;
+		}
+		_syncingAutostart = true;
+		_autostart.Checked = !want;
+		_syncingAutostart = false;
+		MessageBox.Show(want ? "Windows ile başlatma açılamadı (Görev Zamanlayıcı görevi oluşturulamadı)." : "Windows ile başlatma kapatılamadı.", "Sistem İzleme", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+	}
 
 	private static Label Lbl(string text, Padding margin, Font? font = null, Color? color = null)
 	{
@@ -302,6 +370,12 @@ public sealed class MainForm : Form
 			base.TopMost = _topMost.Checked;
 		};
 		right.Controls.Add(_topMost);
+		_autostart.Margin = new Padding(0, S(2), S(12), 0);
+		_autostart.CheckedChanged += async delegate
+		{
+			await ToggleAutostartAsync();
+		};
+		right.Controls.Add(_autostart);
 		_miniButton.Margin = new Padding(0, S(2), 0, 0);
 		_miniButton.Click += delegate
 		{
@@ -311,19 +385,29 @@ public sealed class MainForm : Form
 		header.Controls.Add(right, 1, 0);
 		// not enough width for both groups (narrow window, high scaling, update badge): controls go to a second row
 		bool wrapped = false;
+		int maxWidth = 0;
 		void Relayout()
 		{
-			bool wrap = left.PreferredSize.Width + right.PreferredSize.Width + S(24) > header.ClientSize.Width;
-			if (wrap == wrapped)
+			// natural one-line width of the controls (PreferredSize would follow the wrapped width and oscillate)
+			int natural = 0;
+			foreach (Control c in right.Controls)
+			{
+				natural += c.Visible ? c.Width + c.Margin.Horizontal : 0;
+			}
+			bool wrap = left.PreferredSize.Width + natural + S(24) > header.ClientSize.Width;
+			int max = wrap ? Math.Max(S(200), header.ClientSize.Width - S(4)) : 0;
+			if (wrap == wrapped && max == maxWidth)
 			{
 				return;
 			}
-			wrapped = wrap;
+			(wrapped, maxWidth) = (wrap, max);
 			header.SuspendLayout();
 			header.SetCellPosition(right, wrap ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
 			header.SetColumnSpan(right, wrap ? 2 : 1);
 			right.Anchor = wrap ? AnchorStyles.Left : AnchorStyles.Right;
 			right.Margin = wrap ? new Padding(0, S(8), 0, 0) : new Padding(0);
+			right.WrapContents = wrap; // still too narrow on the second row: continue on a third
+			right.MaximumSize = new Size(max, 0);
 			header.ResumeLayout();
 			// may run inside the parent's layout pass, which then misses the new header height: redo it afterwards
 			if (header.IsHandleCreated)

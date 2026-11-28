@@ -43,7 +43,7 @@ internal static class Program
 		}
 		Updater.CleanupOld(Environment.ProcessPath ?? Application.ExecutablePath);
 		PawnIoSetup.EnsureInstalled(); // must run before the first sensor read opens the driver
-		Application.Run(new MainForm());
+		Application.Run(new MainForm(startHidden: args.Contains(Autostart.TrayArg)));
 		single.ReleaseMutex(); // lets an updated instance start right away
 	}
 
