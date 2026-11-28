@@ -170,6 +170,24 @@ public sealed class MainForm : Form
 	[System.Runtime.InteropServices.DllImport("psapi.dll")]
 	private static extern bool EmptyWorkingSet(IntPtr process);
 
+	[System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+	private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+	protected override void OnHandleCreated(EventArgs e)
+	{
+		base.OnHandleCreated(e);
+		// native title bar in the app's colors; keeps Windows' buttons, drag and snap.
+		// Windows 10 1809+ gets the dark bar (20), Windows 11 also the exact colors (34-36); unsupported ones are ignored.
+		int dark = 1;
+		DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+		int caption = ColorRef(Bg), text = ColorRef(TextMain), border = ColorRef(CardBorder);
+		DwmSetWindowAttribute(Handle, 35, ref caption, sizeof(int));
+		DwmSetWindowAttribute(Handle, 36, ref text, sizeof(int));
+		DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
+	}
+
+	private static int ColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16); // COLORREF is 0x00BBGGRR
+
 	protected override void SetVisibleCore(bool value)
 	{
 		if (_hiddenStartPending && value)
