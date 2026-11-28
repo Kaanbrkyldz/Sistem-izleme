@@ -66,7 +66,13 @@ public sealed class MainForm : Form
 
 	private readonly PowerTile _powerTile = new PowerTile();
 
-	private readonly SmallTile[] _small = Enumerable.Range(0, 6).Select(_ => new SmallTile()).ToArray();
+	private readonly SmallTile[] _small = Enumerable.Range(0, 5).Select(_ => new SmallTile()).ToArray();
+
+	private readonly RamTile _ramTile = new RamTile();
+
+	private readonly Settings _settings = Settings.Load();
+
+	private DateTime _lastPurge = DateTime.MinValue;
 
 	private readonly StatusChip _chip = new StatusChip();
 
@@ -228,11 +234,22 @@ public sealed class MainForm : Form
 		});
 	}
 
-	/// <summary>Reflects the task's real state; if it exists, re-points it at this exe (the exe may have moved).</summary>
+	/// <summary>Reflects the task's real state; re-points it here only if its exe was moved or deleted.</summary>
 	private async Task SyncAutostartAsync()
 	{
 		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
-		bool on = await Task.Run(() => Autostart.IsEnabled() && Autostart.Enable(exe));
+		bool on = await Task.Run(() =>
+		{
+			if (!Autostart.IsEnabled())
+			{
+				return false;
+			}
+			if (Autostart.NeedsRepoint(Autostart.RegisteredCommand(), exe))
+			{
+				Autostart.Enable(exe);
+			}
+			return true;
+		});
 		_syncingAutostart = true;
 		_autostart.Checked = on;
 		_syncingAutostart = false;
@@ -281,7 +298,7 @@ public sealed class MainForm : Form
 		};
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(470)));
+		root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(484)));
 		root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
 		root.Controls.Add(BuildHeader(), 0, 0);
@@ -306,17 +323,29 @@ public sealed class MainForm : Form
 			bento.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 6f));
 		}
 		bento.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-		bento.RowStyles.Add(new RowStyle(SizeType.Absolute, S(124)));
+		bento.RowStyles.Add(new RowStyle(SizeType.Absolute, S(146)));
 		bento.Controls.Add(_cpuHero, 0, 0);
 		bento.SetColumnSpan(_cpuHero, 2);
 		bento.Controls.Add(_gpuHero, 2, 0);
 		bento.SetColumnSpan(_gpuHero, 2);
 		bento.Controls.Add(_powerTile, 4, 0);
 		bento.SetColumnSpan(_powerTile, 2);
+		int[] columns = { 0, 1, 2, 3, 5 }; // column 4 is the RAM tile
 		for (int i = 0; i < _small.Length; i++)
 		{
-			bento.Controls.Add(_small[i], i, 1);
+			bento.Controls.Add(_small[i], columns[i], 1);
 		}
+		bento.Controls.Add(_ramTile, 4, 1);
+		_ramTile.Auto = _settings.RamAuto;
+		_ramTile.AutoChanged += delegate
+		{
+			_settings.RamAuto = _ramTile.Auto;
+			_settings.Save();
+		};
+		_ramTile.CleanClicked += async delegate
+		{
+			await PurgeStandbyAsync(automatic: false);
+		};
 		root.Controls.Add(bento, 0, 2);
 
 		Card list = new Card
@@ -533,6 +562,40 @@ public sealed class MainForm : Form
 		}
 	}
 
+	/// <summary>Updates the RAM tile and runs the automatic mode; called every second, also while in the tray.</summary>
+	private void ApplyMemory()
+	{
+		MemoryCleaner.Status m = MemoryCleaner.Get();
+		_ramTile.Set(m);
+		if (_ramTile.Auto && !_ramTile.Busy && DateTime.Now - _lastPurge >= TimeSpan.FromMinutes(1) && MemoryCleaner.ShouldAutoPurge(m))
+		{
+			_ = PurgeStandbyAsync(automatic: true);
+		}
+	}
+
+	private async Task PurgeStandbyAsync(bool automatic)
+	{
+		if (_ramTile.Busy)
+		{
+			return;
+		}
+		_ramTile.Busy = true;
+		_lastPurge = DateTime.Now;
+		try
+		{
+			ulong before = MemoryCleaner.Get().Standby ?? 0;
+			bool ok = await Task.Run(MemoryCleaner.PurgeStandby);
+			MemoryCleaner.Status after = MemoryCleaner.Get();
+			_ramTile.Set(after);
+			double freed = (before > (after.Standby ?? 0) ? before - (after.Standby ?? 0) : 0) / (1024.0 * 1024 * 1024);
+			_ramTile.Flash(ok ? (automatic ? "Oto: " : "") + freed.ToString("N1", Tr) + " GB boşaltıldı" : "Temizlenemedi");
+		}
+		finally
+		{
+			_ramTile.Busy = false;
+		}
+	}
+
 	private Summary? _last;
 
 	private void UpdateMini(Summary s)
@@ -637,6 +700,7 @@ public sealed class MainForm : Form
 			{
 				Summary s = snapshot.Summary;
 				ApplySummary(s, snapshot.Readings); // also feeds tile history, so it runs while in tray
+				ApplyMemory();
 				ApplyTrayAndAlarm(s);
 				if (!base.Visible)
 				{
@@ -694,14 +758,14 @@ public sealed class MainForm : Form
 		_warning.Visible = list.Count > 0;
 	}
 
-	/// <summary>Up to 6 secondary temperatures: VRM, chipset, each drive, other GPUs, case.</summary>
+	/// <summary>Up to 5 secondary temperatures: VRM, chipset, each drive, case.</summary>
 	private static List<(string, float?)> SmallTiles(IReadOnlyList<SensorReading> readings, Summary s)
 	{
 		List<(string, float?)> list = new List<(string, float?)>();
 		List<SensorReading> temps = readings.Where(r => r.SensorType == SensorType.Temperature && r.Value.HasValue && !HardwareService.IsThreshold(r)).ToList();
 		void Add(string title, SensorReading? r)
 		{
-			if (r != null && list.Count < 6)
+			if (r != null && list.Count < 5)
 			{
 				list.Add((title, r.Value));
 			}
@@ -712,10 +776,7 @@ public sealed class MainForm : Form
 		{
 			Add("SSD · " + drive.Key.Split(' ')[0], drive.FirstOrDefault(r => r.Name.StartsWith("Composite", StringComparison.OrdinalIgnoreCase)) ?? drive.First());
 		}
-		foreach (IGrouping<string, SensorReading> gpu in temps.Where(r => r.HardwareName != s.GpuName && (r.HardwareType == HardwareType.GpuAmd || r.HardwareType == HardwareType.GpuIntel || r.HardwareType == HardwareType.GpuNvidia)).GroupBy(r => r.HardwareName))
-		{
-			Add(gpu.Key.Contains("Graphics", StringComparison.OrdinalIgnoreCase) ? "Dahili grafik" : gpu.Key, gpu.First());
-		}
+		// integrated GPU is not a tile any more (its slot shows RAM); it stays in the sensor table
 		Add("Kasa", temps.FirstOrDefault(r => r.HardwareType == HardwareType.Motherboard && r.Name.Equals("System", StringComparison.OrdinalIgnoreCase)));
 		return list;
 	}

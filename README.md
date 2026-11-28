@@ -18,7 +18,8 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 
 - İşlemci ve ekran kartı için büyük kutular: sıcaklık, güç, 2 dakikalık geçmiş grafiği
 - Toplam güç ve CPU/GPU payı
-- VRM, yonga seti, SSD'ler, dahili grafik ve kasa sıcaklığı
+- VRM, yonga seti, SSD'ler ve kasa sıcaklığı
+- **RAM temizle**: bekleme belleğini (standby list) boşaltır; "Oto" açıksa boş RAM azalınca kendiliğinden yapar (ISLC gibi). Çalışan programların belleğine dokunmaz, bu yüzden oyunda takılma yapmaz.
 - Tüm sensörler tablosu (sıcaklık + güç / fan + yük / hepsi)
 - Alarm: CPU veya GPU eşiği aşınca bildirim
 - **Mini mod**: her zaman üstte duran küçük pencere

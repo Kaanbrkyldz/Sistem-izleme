@@ -383,6 +383,173 @@ public sealed class SmallTile : Card
 	}
 }
 
+/// <summary>RAM usage (in use / standby / free) with a "Temizle" button and an "Oto" switch.</summary>
+public sealed class RamTile : Card
+{
+	private const double Gb = 1024.0 * 1024 * 1024;
+
+	private MemoryCleaner.Status? _status;
+
+	private string? _message;
+
+	private DateTime _messageUntil;
+
+	private bool _busy;
+
+	private bool _auto;
+
+	private Point _mouse = new Point(-1, -1);
+
+	private Rectangle _buttonRect;
+
+	private Rectangle _toggleRect;
+
+	public event EventHandler? CleanClicked;
+
+	public event EventHandler? AutoChanged;
+
+	public RamTile()
+	{
+		Title = "RAM";
+		SetStyle(ControlStyles.StandardDoubleClick, value: false);
+	}
+
+	public bool Auto
+	{
+		get => _auto;
+		set
+		{
+			_auto = value;
+			Invalidate();
+		}
+	}
+
+	public bool Busy
+	{
+		get => _busy;
+		set
+		{
+			_busy = value;
+			Invalidate();
+		}
+	}
+
+	public void Set(MemoryCleaner.Status status)
+	{
+		_status = status;
+		Invalidate();
+	}
+
+	/// <summary>Shows a short result ("4,8 GB boşaltıldı") in place of the standby line for a few seconds.</summary>
+	public void Flash(string message)
+	{
+		_message = message;
+		_messageUntil = DateTime.Now.AddSeconds(6);
+		Invalidate();
+	}
+
+	private static string GbText(double bytes) => (bytes / Gb).ToString("N1", Tr) + " GB";
+
+	protected override void Draw(Graphics g)
+	{
+		int pad = (int)(16 * K);
+
+		// "Oto" switch, top right
+		float sw = 30 * K, sh = 16 * K;
+		Size ot = TextRenderer.MeasureText(g, "Oto", Tiny, Size.Empty, NoPad);
+		RectangleF track = new RectangleF(Width - pad - sw, pad - 4 * K, sw, sh);
+		_toggleRect = Rectangle.Round(new RectangleF(track.X - ot.Width - 8 * K, track.Y - 4 * K, sw + ot.Width + 12 * K, sh + 8 * K));
+		TextRenderer.DrawText(g, "Oto", Tiny, new Point((int)(track.X - ot.Width - 6 * K), (int)(track.Y + (sh - ot.Height) / 2)), _auto ? TextMain : TextDim, NoPad);
+		using (GraphicsPath tp = Round(track, sh / 2))
+		using (SolidBrush tb = new SolidBrush(_auto ? Accent : SurfaceAlt))
+		{
+			g.FillPath(tb, tp);
+		}
+		float d = sh - 6 * K;
+		using (SolidBrush knob = new SolidBrush(_auto ? Color.White : TextDim))
+		{
+			g.FillEllipse(knob, _auto ? track.Right - d - 3 * K : track.X + 3 * K, track.Y + 3 * K, d, d);
+		}
+
+		if (_status is not MemoryCleaner.Status s || s.Total == 0)
+		{
+			return;
+		}
+		double usedPct = s.Used * 100.0 / s.Total;
+		int y = pad + (int)(18 * K);
+		int h = DrawValue(g, "%" + Math.Round(usedPct).ToString(Tr), GbText(s.Used) + " / " + GbText(s.Total), Mid, Tiny, pad, y, TextMain);
+		y += h + (int)(8 * K);
+
+		// bar: in use | standby | free
+		RectangleF bar = new RectangleF(pad, y, Width - 2 * pad, 6 * K);
+		using (GraphicsPath path = Round(bar, bar.Height / 2))
+		{
+			Region old = g.Clip;
+			g.SetClip(path);
+			using (SolidBrush track2 = new SolidBrush(SurfaceAlt))
+			{
+				g.FillRectangle(track2, bar);
+			}
+			float uw = bar.Width * (float)(s.Used / (double)s.Total);
+			using (SolidBrush ub = new SolidBrush(usedPct < 70 ? Good : usedPct < 90 ? Warn : Hot))
+			{
+				g.FillRectangle(ub, bar.X, bar.Y, uw, bar.Height);
+			}
+			if (s.Standby is ulong standby)
+			{
+				using SolidBrush sb = new SolidBrush(Color.FromArgb(110, Accent));
+				g.FillRectangle(sb, bar.X + uw, bar.Y, bar.Width * (float)(standby / (double)s.Total), bar.Height);
+			}
+			g.Clip = old;
+		}
+		y += (int)(14 * K);
+
+		// bottom row: standby amount (or last result) + button
+		string label = _busy ? "Temizleniyor…" : "Temizle";
+		Size ls = TextRenderer.MeasureText(g, label, Tiny, Size.Empty, NoPad);
+		_buttonRect = new Rectangle(Width - pad - ls.Width - (int)(20 * K), y, ls.Width + (int)(20 * K), ls.Height + (int)(8 * K));
+		bool hover = _buttonRect.Contains(_mouse) && !_busy;
+		using (GraphicsPath bp = Round(_buttonRect, _buttonRect.Height / 2f))
+		using (SolidBrush bb = new SolidBrush(hover ? Color.FromArgb(52, 58, 72) : SurfaceAlt))
+		{
+			g.FillPath(bb, bp);
+		}
+		TextRenderer.DrawText(g, label, Tiny, new Point(_buttonRect.X + (int)(10 * K), _buttonRect.Y + (int)(4 * K)), _busy ? TextDim : TextMain, NoPad);
+
+		string info = _message != null && DateTime.Now < _messageUntil ? _message : s.Standby is ulong st ? "Bekleme " + GbText(st) : "Boş " + GbText(s.Available);
+		TextRenderer.DrawText(g, info, Tiny, new Rectangle(pad, y + (int)(4 * K), _buttonRect.X - pad - (int)(4 * K), Tiny.Height + 2), _message != null && DateTime.Now < _messageUntil ? Good : TextDim, NoPad | TextFormatFlags.EndEllipsis);
+	}
+
+	protected override void OnMouseMove(MouseEventArgs e)
+	{
+		_mouse = e.Location;
+		Cursor = _buttonRect.Contains(e.Location) || _toggleRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+		Invalidate();
+		base.OnMouseMove(e);
+	}
+
+	protected override void OnMouseLeave(EventArgs e)
+	{
+		_mouse = new Point(-1, -1);
+		Invalidate();
+		base.OnMouseLeave(e);
+	}
+
+	protected override void OnMouseClick(MouseEventArgs e)
+	{
+		if (_toggleRect.Contains(e.Location))
+		{
+			Auto = !Auto;
+			AutoChanged?.Invoke(this, EventArgs.Empty);
+		}
+		else if (_buttonRect.Contains(e.Location) && !_busy)
+		{
+			CleanClicked?.Invoke(this, EventArgs.Empty);
+		}
+		base.OnMouseClick(e);
+	}
+}
+
 /// <summary>Header status pill.</summary>
 public sealed class StatusChip : Control
 {

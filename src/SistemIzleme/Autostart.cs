@@ -24,6 +24,33 @@ public static class Autostart
 		return Run("/Query /TN \"" + TaskName + "\"") == 0;
 	}
 
+	/// <summary>
+	/// Program the existing task starts, read from the task file (admin only); null if unknown.
+	/// </summary>
+	public static string? RegisteredCommand()
+	{
+		try
+		{
+			string xml = File.ReadAllText(Path.Combine(Environment.SystemDirectory, "Tasks", TaskName));
+			int a = xml.IndexOf("<Command>", StringComparison.Ordinal);
+			int b = xml.IndexOf("</Command>", StringComparison.Ordinal);
+			return a >= 0 && b > a ? System.Net.WebUtility.HtmlDecode(xml.Substring(a + 9, b - a - 9)) : null;
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// Re-points the task at <paramref name="exePath"/> only when the registered program no longer exists
+	/// (exe moved or renamed). Another copy that is merely run once must not hijack the task.
+	/// </summary>
+	public static bool NeedsRepoint(string? registered, string exePath)
+	{
+		return registered != null && !File.Exists(registered) && !string.Equals(registered, exePath, StringComparison.OrdinalIgnoreCase);
+	}
+
 	/// <summary>Creates or replaces the task for <paramref name="exePath"/>; true on success.</summary>
 	public static bool Enable(string exePath)
 	{
