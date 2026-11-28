@@ -4,27 +4,31 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Surum,
     [string]$Notlar = "Hata düzeltmeleri ve iyileştirmeler."
 )
-$ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-if (git status --porcelain -- src) { Write-Host "src içinde commit edilmemiş değişiklik var; yine de sürüme dahil edilecek." -ForegroundColor Yellow }
+# Native tools write harmless warnings to stderr; judge them by exit code, not by stderr.
+function Invoke-Step {
+    param([string]$Exe, [string[]]$Arguments)
+    & $Exe @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') başarısız (çıkış kodu $LASTEXITCODE)." }
+}
+
 if (git tag --list "v$Surum") { throw "v$Surum zaten var." }
 
 $proj = 'src\SistemIzleme.csproj'
-(Get-Content $proj -Raw) -replace '<Version>[^<]+</Version>', "<Version>$Surum</Version>" | Set-Content $proj -Encoding utf8 -NoNewline
+(Get-Content $proj -Raw -Encoding utf8) -replace '<Version>[^<]+</Version>', "<Version>$Surum</Version>" | Set-Content $proj -Encoding utf8 -NoNewline
 
-dotnet publish src -c Release -o _publish
-if ($LASTEXITCODE) { throw "Derleme başarısız." }
+Invoke-Step dotnet @('publish', 'src', '-c', 'Release', '-o', '_publish')
 $exe = '_publish\SistemIzleme.exe'
 $ver = (Get-Item $exe).VersionInfo.FileVersion
 if (-not $ver.StartsWith($Surum)) { throw "Exe sürümü $ver, beklenen $Surum." }
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
 
-git add -A
-git commit -m "Sürüm $Surum"
-git tag "v$Surum"
-git push origin HEAD --tags
+Invoke-Step git @('add', '-A')
+Invoke-Step git @('commit', '-q', '-m', "Sürüm $Surum")
+Invoke-Step git @('tag', "v$Surum")
+Invoke-Step git @('push', 'origin', 'HEAD', '--tags')
 
 # The app verifies downloads with GitHub's asset digest; the SHA256 line is the fallback it also understands.
-gh release create "v$Surum" $exe --title "Sistem İzleme $Surum" --notes "$Notlar`n`nSHA256: $hash"
+Invoke-Step gh @('release', 'create', "v$Surum", $exe, '--title', "Sistem İzleme $Surum", '--notes', "$Notlar`n`nSHA256: $hash")
 Write-Host "Yayınlandı: v$Surum  SHA256 $hash" -ForegroundColor Green

@@ -76,7 +76,7 @@ public sealed class MainForm : Form
 
 	private readonly Segmented _filter = new Segmented("Sıcaklık + Güç", "+ Fan + Yük", "Tüm sensörler");
 
-	private readonly Toggle _topMost = new Toggle("Her zaman üstte");
+	private readonly Toggle _topMost = new Toggle("Üstte tut");
 
 	private readonly PillButton _miniButton = new PillButton("Mini mod");
 
@@ -244,12 +244,14 @@ public sealed class MainForm : Form
 			Dock = DockStyle.Fill,
 			AutoSize = true,
 			ColumnCount = 2,
-			RowCount = 1,
+			RowCount = 2,
 			BackColor = Bg,
 			Margin = new Padding(S(6), 0, S(6), S(8))
 		};
 		header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+		header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+		header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
 		FlowLayoutPanel left = new FlowLayoutPanel
 		{
@@ -266,6 +268,12 @@ public sealed class MainForm : Form
 		_status.ForeColor = TextDim;
 		_status.Margin = new Padding(0, S(9), 0, 0);
 		left.Controls.Add(_status);
+		_updateBadge.Margin = new Padding(S(16), S(2), 0, 0);
+		_updateBadge.Click += async delegate
+		{
+			await InstallUpdateAsync();
+		};
+		left.Controls.Add(_updateBadge);
 		header.Controls.Add(left, 0, 0);
 
 		FlowLayoutPanel right = new FlowLayoutPanel
@@ -276,13 +284,7 @@ public sealed class MainForm : Form
 			Margin = new Padding(0),
 			Anchor = AnchorStyles.Right
 		};
-		_updateBadge.Margin = new Padding(0, S(2), S(18), 0);
-		_updateBadge.Click += async delegate
-		{
-			await InstallUpdateAsync();
-		};
-		right.Controls.Add(_updateBadge);
-		_filter.Margin = new Padding(0, S(2), S(18), 0);
+		_filter.Margin = new Padding(0, S(2), S(12), 0);
 		_filter.SelectedIndexChanged += async delegate
 		{
 			_rowKeys.Clear();
@@ -291,10 +293,10 @@ public sealed class MainForm : Form
 		right.Controls.Add(_filter);
 		right.Controls.Add(Lbl("Alarm", new Padding(0, S(9), S(8), 0)));
 		_cpuAlarm.Margin = new Padding(0, S(2), S(6), 0);
-		_gpuAlarm.Margin = new Padding(0, S(2), S(18), 0);
+		_gpuAlarm.Margin = new Padding(0, S(2), S(12), 0);
 		right.Controls.Add(_cpuAlarm);
 		right.Controls.Add(_gpuAlarm);
-		_topMost.Margin = new Padding(0, S(2), S(18), 0);
+		_topMost.Margin = new Padding(0, S(2), S(12), 0);
 		_topMost.CheckedChanged += delegate
 		{
 			base.TopMost = _topMost.Checked;
@@ -307,6 +309,40 @@ public sealed class MainForm : Form
 		};
 		right.Controls.Add(_miniButton);
 		header.Controls.Add(right, 1, 0);
+		// not enough width for both groups (narrow window, high scaling, update badge): controls go to a second row
+		bool wrapped = false;
+		void Relayout()
+		{
+			bool wrap = left.PreferredSize.Width + right.PreferredSize.Width + S(24) > header.ClientSize.Width;
+			if (wrap == wrapped)
+			{
+				return;
+			}
+			wrapped = wrap;
+			header.SuspendLayout();
+			header.SetCellPosition(right, wrap ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
+			header.SetColumnSpan(right, wrap ? 2 : 1);
+			right.Anchor = wrap ? AnchorStyles.Left : AnchorStyles.Right;
+			right.Margin = wrap ? new Padding(0, S(8), 0, 0) : new Padding(0);
+			header.ResumeLayout();
+			// may run inside the parent's layout pass, which then misses the new header height: redo it afterwards
+			if (header.IsHandleCreated)
+			{
+				header.BeginInvoke(() => header.Parent?.PerformLayout());
+			}
+		}
+		header.Resize += delegate
+		{
+			Relayout();
+		};
+		_updateBadge.VisibleChanged += delegate
+		{
+			Relayout();
+		};
+		_updateBadge.Resize += delegate
+		{
+			Relayout();
+		};
 		return header;
 	}
 
