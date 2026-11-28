@@ -9,6 +9,9 @@ public sealed class Settings
 {
 	public bool RamAuto { get; set; }
 
+	/// <summary>The "still running in the tray" balloon was shown once.</summary>
+	public bool TrayHintShown { get; set; }
+
 	private static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SistemIzleme", "ayarlar.json");
 
 	public static Settings Load()

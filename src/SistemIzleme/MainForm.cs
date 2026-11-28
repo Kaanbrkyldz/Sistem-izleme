@@ -152,8 +152,15 @@ public sealed class MainForm : Form
 		{
 			await CheckUpdateAsync();
 		};
-		base.FormClosing += delegate
+		base.FormClosing += delegate(object? _, FormClosingEventArgs e)
 		{
+			// the window's X only hides to the tray; tray "Çıkış", the updater and Windows shutdown really exit
+			if (e.CloseReason == CloseReason.UserClosing && !_exiting)
+			{
+				e.Cancel = true;
+				HideToTray();
+				return;
+			}
 			_closing = true;
 			_timer.Stop();
 			_updateTimer.Stop();
@@ -166,11 +173,61 @@ public sealed class MainForm : Form
 		{
 			if (base.WindowState == FormWindowState.Minimized)
 			{
-				Hide();
-				using System.Diagnostics.Process self = System.Diagnostics.Process.GetCurrentProcess();
-				EmptyWorkingSet(self.Handle); // trim RAM while in tray
+				HideToTray();
 			}
 		};
+	}
+
+	private bool _exiting;
+
+	public const string ShowSignalName = "Local\\SistemIzleme.Goster";
+
+	private readonly System.Threading.EventWaitHandle _showSignal = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, ShowSignalName);
+
+	/// <summary>Another launch of the exe sets the signal: bring this window back instead of a second copy.</summary>
+	private void ListenForShowSignal()
+	{
+		System.Threading.Thread listener = new System.Threading.Thread(() =>
+		{
+			while (_showSignal.WaitOne() && !_closing)
+			{
+				try
+				{
+					BeginInvoke(RestoreFromTray);
+				}
+				catch (InvalidOperationException)
+				{
+					return; // window already gone
+				}
+			}
+		})
+		{
+			IsBackground = true,
+			Name = "Goster sinyali"
+		};
+		listener.Start();
+	}
+
+	private void HideToTray()
+	{
+		Hide();
+		using (System.Diagnostics.Process self = System.Diagnostics.Process.GetCurrentProcess())
+		{
+			EmptyWorkingSet(self.Handle); // trim RAM while in tray
+		}
+		if (!_settings.TrayHintShown)
+		{
+			_settings.TrayHintShown = true;
+			_settings.Save();
+			_tray.ShowBalloonTip(5000, "Sistem İzleme", "Tepside çalışmaya devam ediyor. Açmak için simgeye çift tıklayın; kapatmak için sağ tık → Çıkış.", ToolTipIcon.Info);
+		}
+	}
+
+	/// <summary>Really quits (tray "Çıkış", updater); the window's X only hides to the tray.</summary>
+	private void ExitApp()
+	{
+		_exiting = true;
+		Close();
 	}
 
 	[System.Runtime.InteropServices.DllImport("psapi.dll")]
@@ -219,6 +276,7 @@ public sealed class MainForm : Form
 			return;
 		}
 		_started = true;
+		ListenForShowSignal();
 		_status.Text = "Sensörler yükleniyor…";
 		await RefreshAsync();
 		_timer.Start();
@@ -496,7 +554,7 @@ public sealed class MainForm : Form
 		});
 		menu.Items.Add("Çıkış", null, delegate
 		{
-			Close();
+			ExitApp();
 		});
 		_tray.ContextMenuStrip = menu;
 		_tray.DoubleClick += delegate
@@ -552,7 +610,7 @@ public sealed class MainForm : Form
 			_updateBadge.SetText("Kuruluyor…");
 			Updater.Swap(exe, file);
 			Updater.Restart(exe);
-			Close();
+			ExitApp();
 		}
 		catch (Exception ex)
 		{

@@ -38,7 +38,17 @@ internal static class Program
 		}
 		if (!owned)
 		{
-			MessageBox.Show("Sistem İzleme zaten açık. Saatin yanındaki simgeye çift tıklayarak açabilirsiniz.", "Sistem İzleme", MessageBoxButtons.OK, MessageBoxIcon.Information);
+			// already running (often hidden in the tray): ask that instance to show its window
+			try
+			{
+				using EventWaitHandle show = EventWaitHandle.OpenExisting(MainForm.ShowSignalName);
+				AllowSetForegroundWindow(-1); // we were launched by the user, so we may hand foreground rights over
+				show.Set();
+			}
+			catch
+			{
+				MessageBox.Show("Sistem İzleme zaten açık. Saatin yanındaki simgeye çift tıklayarak açabilirsiniz.", "Sistem İzleme", MessageBoxButtons.OK, MessageBoxIcon.Information);
+			}
 			return;
 		}
 		Updater.CleanupOld(Environment.ProcessPath ?? Application.ExecutablePath);
@@ -46,6 +56,9 @@ internal static class Program
 		Application.Run(new MainForm(startHidden: args.Contains(Autostart.TrayArg)));
 		single.ReleaseMutex(); // lets an updated instance start right away
 	}
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool AllowSetForegroundWindow(int processId);
 
 	private static void ShowFatal(Exception ex)
 	{
