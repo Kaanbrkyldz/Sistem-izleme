@@ -1,0 +1,11 @@
+bin/
+obj/
+_extract/
+_publish/
+paylas/
+*.exe
+*.exe.old
+*.exe.new
+*.html
+.vs/
+.claude/
