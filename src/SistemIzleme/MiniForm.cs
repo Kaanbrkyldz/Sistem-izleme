@@ -68,6 +68,9 @@ public sealed class MiniForm : Form
 		base.OnHandleCreated(e);
 		int round = 2; // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND; ignored before Windows 11
 		DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+		int dark = 1, border = CardBorder.R | (CardBorder.G << 8) | (CardBorder.B << 16);
+		DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)); // dark frame, same as the main window
+		DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int)); // Windows 11 outline in the card border color
 	}
 
 	private float K => DeviceDpi / 96f;
@@ -101,8 +104,14 @@ public sealed class MiniForm : Form
 		Graphics g = e.Graphics;
 		g.SmoothingMode = SmoothingMode.AntiAlias;
 		g.Clear(Surface);
+		// header strip in the main window's title bar color
+		using (SolidBrush head = new SolidBrush(Bg))
+		{
+			g.FillRectangle(head, 0, 0, Width, HeaderHeight - (int)(4 * K));
+		}
 		using (Pen border = new Pen(CardBorder))
 		{
+			g.DrawLine(border, 0, HeaderHeight - (int)(4 * K), Width, HeaderHeight - (int)(4 * K));
 			g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 		}
 		int pad = (int)(14 * K);
