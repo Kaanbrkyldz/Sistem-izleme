@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
 
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <AssemblyTitle>Sistem İzleme</AssemblyTitle>
     <Product>Sistem İzleme</Product>
     <Description>CPU, GPU, anakart ve disk sıcaklık/güç izleyicisi</Description>
