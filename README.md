@@ -22,7 +22,11 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 - **RAM temizle**: bekleme belleğini (standby list) boşaltır; "Oto" açıksa boş RAM azalınca kendiliğinden yapar (ISLC gibi). Çalışan programların belleğine dokunmaz, bu yüzden oyunda takılma yapmaz.
 - Tüm sensörler tablosu (sıcaklık + güç / fan + yük / hepsi)
 - Alarm: CPU veya GPU eşiği aşınca bildirim
-- **Mini mod**: her zaman üstte duran küçük pencere
+- **Mini mod**: her zaman üstte duran küçük pencere; **Ctrl+Alt+M** ile her yerden aç/kapat, sağ tıkla saydamlık ve "tıklamayı geçir" (fare oyuna gider; kapatmak için tepsi menüsü)
+- **Tepside canlı sıcaklık**: tepsi simgesi CPU sıcaklığını rakamla gösterir, renk sıcaklığa göre değişir
+- **Geçmiş**: grafikler 2 dk / 1 sa / 24 sa; her dakika `%AppData%\SistemIzleme\gecmis\` altına Excel'de açılan CSV yazılır (30 gün saklanır)
+- **Oyun raporu**: CS2, Valorant, Fortnite gibi bir oyun kapanınca süre, en yüksek CPU/GPU sıcaklığı, ortalama güç ve harcanan enerji (kWh) bildirilir; tepsi menüsü → Oyun raporları. Oyun listesi `ayarlar.json` içinde düzenlenebilir
+- Ayarlar (alarm eşikleri, filtre, grafik aralığı, pencere ve mini konumu) hatırlanır
 - Simge durumuna küçültünce saatin yanına iner
 - **Windows ile başlat**: açıksa bilgisayar açılınca onay sormadan tepside başlar (Görev Zamanlayıcı)
 - **Otomatik güncelleme**: yeni sürüm çıkınca üstte mavi "Güncelleme var" düğmesi belirir; tıklayınca indirip doğrular ve kendini yeniden başlatır

@@ -27,6 +27,85 @@ public sealed class MiniForm : Form
 
 	public event EventHandler? RestoreRequested;
 
+	/// <summary>Location, opacity or click-through changed by the user.</summary>
+	public event EventHandler? SettingsChanged;
+
+	private bool _clickThrough;
+
+	private int _opacity = 100;
+
+	private readonly ToolStripMenuItem _clickThroughItem = new ToolStripMenuItem("Tıklamayı geçir (oyuna gitsin)");
+
+	/// <summary>Mouse goes through the window to the game; turn off from the tray menu or hide with Ctrl+Alt+M.</summary>
+	public bool ClickThrough
+	{
+		get => _clickThrough;
+		set
+		{
+			_clickThrough = value;
+			_clickThroughItem.Checked = value;
+			ApplyOpacity();
+			if (IsHandleCreated)
+			{
+				UpdateStyles(); // re-applies CreateParams (WS_EX_TRANSPARENT)
+			}
+		}
+	}
+
+	/// <summary>40-100 %.</summary>
+	public int OpacityPercent
+	{
+		get => _opacity;
+		set
+		{
+			_opacity = Math.Clamp(value, 40, 100);
+			ApplyOpacity();
+		}
+	}
+
+	// click-through needs a layered window; WinForms only makes it layered below 100 % opacity
+	private void ApplyOpacity() => Opacity = Math.Min(_opacity / 100.0, _clickThrough ? 0.99 : 1.0);
+
+	private void BuildMenu()
+	{
+		ContextMenuStrip menu = new ContextMenuStrip();
+		ToolStripMenuItem opacity = new ToolStripMenuItem("Saydamlık");
+		foreach (int p in new[] { 100, 85, 70, 55 })
+		{
+			ToolStripMenuItem item = new ToolStripMenuItem("%" + p);
+			item.Click += delegate
+			{
+				OpacityPercent = p;
+				SettingsChanged?.Invoke(this, EventArgs.Empty);
+			};
+			opacity.DropDownItems.Add(item);
+		}
+		opacity.DropDownOpening += delegate
+		{
+			foreach (ToolStripMenuItem i in opacity.DropDownItems)
+			{
+				i.Checked = i.Text == "%" + _opacity;
+			}
+		};
+		menu.Items.Add(opacity);
+		_clickThroughItem.Click += delegate
+		{
+			ClickThrough = !ClickThrough;
+			SettingsChanged?.Invoke(this, EventArgs.Empty);
+		};
+		menu.Items.Add(_clickThroughItem);
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add("Ana pencereyi aç", null, delegate
+		{
+			RestoreRequested?.Invoke(this, EventArgs.Empty);
+		});
+		ContextMenuStrip = menu;
+		ResizeEnd += delegate
+		{
+			SettingsChanged?.Invoke(this, EventArgs.Empty); // end of a drag
+		};
+	}
+
 	public MiniForm(Icon icon)
 	{
 		FormBorderStyle = FormBorderStyle.None;
@@ -42,6 +121,7 @@ public sealed class MiniForm : Form
 		Size = new Size(S(280), S(60));
 		Rectangle wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1040);
 		Location = new Point(wa.Right - Width - S(16), wa.Top + S(16));
+		BuildMenu();
 	}
 
 	protected override CreateParams CreateParams
@@ -50,6 +130,10 @@ public sealed class MiniForm : Form
 		{
 			CreateParams cp = base.CreateParams;
 			cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW: keep out of Alt+Tab
+			if (_clickThrough)
+			{
+				cp.ExStyle |= 0x20; // WS_EX_TRANSPARENT: clicks fall through to the window below
+			}
 			return cp;
 		}
 	}

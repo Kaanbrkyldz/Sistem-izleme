@@ -99,6 +99,23 @@ public sealed class MainForm : Form
 
 	private bool _updating;
 
+	private readonly Segmented _range = new Segmented(History.RangeLabels);
+
+	private readonly TrayTemperature _trayTemp = new TrayTemperature();
+
+	private readonly HistoryLog _log = new HistoryLog();
+
+	private readonly GameWatcher _games = new GameWatcher();
+
+	private readonly ToolStripMenuItem _clickThroughItem = new ToolStripMenuItem("Mini: tıklamayı geçir");
+
+	private ReportsForm? _reports;
+
+	/// <summary>The last balloon was a game report, so clicking it opens the reports window.</summary>
+	private bool _balloonOpensReports;
+
+	private const int HotkeyId = 1;
+
 	private readonly DataGridView _grid = new DataGridView();
 
 	private readonly NotifyIcon _tray = new NotifyIcon();
@@ -134,11 +151,27 @@ public sealed class MainForm : Form
 		base.Size = new Size(Math.Min(S(1440), work.Width), Math.Min(S(960), work.Height));
 		MinimumSize = new Size(Math.Min(S(960), work.Width), Math.Min(S(680), work.Height));
 		base.Icon = AppIcon;
+		RestoreWindowBounds();
 		BuildLayout();
 		BuildTray();
 		_mini.RestoreRequested += delegate
 		{
 			RestoreFromTray();
+		};
+		_mini.OpacityPercent = _settings.MiniOpacity;
+		_mini.ClickThrough = _settings.MiniClickThrough;
+		_clickThroughItem.Checked = _settings.MiniClickThrough;
+		if (_settings.MiniLocation is { Length: 2 } ml && Screen.AllScreens.Any(sc => sc.WorkingArea.Contains(ml[0] + S(20), ml[1] + S(20))))
+		{
+			_mini.Location = new Point(ml[0], ml[1]);
+		}
+		_mini.SettingsChanged += delegate
+		{
+			SaveMiniSettings();
+		};
+		base.ResizeEnd += delegate
+		{
+			SaveWindowBounds();
 		};
 		_timer.Tick += async delegate
 		{
@@ -164,8 +197,16 @@ public sealed class MainForm : Form
 			_closing = true;
 			_timer.Stop();
 			_updateTimer.Stop();
+			SaveWindowBounds();
+			_log.Flush(); // the minute in progress
+			if (_games.Stop() is GameReport running)
+			{
+				GameWatcher.Save(running); // game still open while the app exits (e.g. Windows shutdown)
+			}
+			UnregisterHotKey(Handle, HotkeyId);
 			_tray.Visible = false;
 			_tray.Dispose();
+			_trayTemp.Dispose();
 			_mini.Dispose();
 			_service.Dispose();
 		};
@@ -210,6 +251,7 @@ public sealed class MainForm : Form
 
 	private void HideToTray()
 	{
+		SaveWindowBounds();
 		Hide();
 		using (System.Diagnostics.Process self = System.Diagnostics.Process.GetCurrentProcess())
 		{
@@ -219,7 +261,7 @@ public sealed class MainForm : Form
 		{
 			_settings.TrayHintShown = true;
 			_settings.Save();
-			_tray.ShowBalloonTip(5000, "Sistem İzleme", "Tepside çalışmaya devam ediyor. Açmak için simgeye çift tıklayın; kapatmak için sağ tık → Çıkış.", ToolTipIcon.Info);
+			ShowBalloon("Sistem İzleme", "Tepside çalışmaya devam ediyor. Açmak için simgeye çift tıklayın; kapatmak için sağ tık → Çıkış.", ToolTipIcon.Info);
 		}
 	}
 
@@ -236,17 +278,96 @@ public sealed class MainForm : Form
 	[System.Runtime.InteropServices.DllImport("dwmapi.dll")]
 	private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
 	protected override void OnHandleCreated(EventArgs e)
 	{
 		base.OnHandleCreated(e);
 		// native title bar in the app's colors; keeps Windows' buttons, drag and snap.
 		// Windows 10 1809+ gets the dark bar (20), Windows 11 also the exact colors (34-36); unsupported ones are ignored.
+		ApplyDarkTitleBar(Handle);
+		// Ctrl+Alt+M toggles the mini window from anywhere, also in games (Ctrl/Shift alone are common game keys).
+		// Fails silently if another program owns the combination; the button and tray menu still work.
+		RegisterHotKey(Handle, HotkeyId, 0x0002 | 0x0001 | 0x4000, (uint)Keys.M); // CONTROL | ALT | NOREPEAT
+	}
+
+	protected override void WndProc(ref Message m)
+	{
+		if (m.Msg == 0x0312 && m.WParam == (IntPtr)HotkeyId) // WM_HOTKEY
+		{
+			ToggleMini();
+			return;
+		}
+		base.WndProc(ref m);
+	}
+
+	private void ToggleMini()
+	{
+		if (_mini.Visible)
+		{
+			_mini.Hide(); // main window stays as it was (usually in the tray while gaming)
+		}
+		else
+		{
+			EnterMini();
+		}
+	}
+
+	private void RestoreWindowBounds()
+	{
+		if (_settings.Window is { Length: 4 } w)
+		{
+			Rectangle r = new Rectangle(w[0], w[1], Math.Max(w[2], MinimumSize.Width), Math.Max(w[3], MinimumSize.Height));
+			// only if still on a connected screen (a second monitor may be gone)
+			if (Screen.AllScreens.Any(sc => sc.WorkingArea.Contains(r.X + S(40), r.Y + S(20))))
+			{
+				base.StartPosition = FormStartPosition.Manual;
+				base.Bounds = r;
+			}
+		}
+		if (_settings.Maximized)
+		{
+			base.WindowState = FormWindowState.Maximized;
+		}
+	}
+
+	private void SaveWindowBounds()
+	{
+		if (!base.IsHandleCreated || !_started)
+		{
+			return;
+		}
+		Rectangle r = base.WindowState == FormWindowState.Normal ? base.Bounds : base.RestoreBounds;
+		_settings.Window = new[] { r.X, r.Y, r.Width, r.Height };
+		if (base.WindowState != FormWindowState.Minimized)
+		{
+			_settings.Maximized = base.WindowState == FormWindowState.Maximized;
+		}
+		_settings.Save();
+	}
+
+	private void SaveMiniSettings()
+	{
+		_settings.MiniLocation = new[] { _mini.Location.X, _mini.Location.Y };
+		_settings.MiniOpacity = _mini.OpacityPercent;
+		_settings.MiniClickThrough = _mini.ClickThrough;
+		_clickThroughItem.Checked = _mini.ClickThrough;
+		_settings.Save();
+	}
+
+	/// <summary>Dark native title bar in the app's colors (also used by the reports window).</summary>
+	internal static void ApplyDarkTitleBar(IntPtr handle)
+	{
 		int dark = 1;
-		DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+		DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
 		int caption = ColorRef(Bg), text = ColorRef(TextMain), border = ColorRef(CardBorder);
-		DwmSetWindowAttribute(Handle, 35, ref caption, sizeof(int));
-		DwmSetWindowAttribute(Handle, 36, ref text, sizeof(int));
-		DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
+		DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
+		DwmSetWindowAttribute(handle, 36, ref text, sizeof(int));
+		DwmSetWindowAttribute(handle, 34, ref border, sizeof(int));
 	}
 
 	private static int ColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16); // COLORREF is 0x00BBGGRR
@@ -278,6 +399,15 @@ public sealed class MainForm : Form
 		_started = true;
 		ListenForShowSignal();
 		_status.Text = "Sensörler yükleniyor…";
+		// long charts continue from the per-minute log instead of starting empty after every restart
+		List<HistoryLog.Row> rows = await Task.Run(() =>
+		{
+			HistoryLog.DeleteOld();
+			return HistoryLog.ReadRecent(TimeSpan.FromHours(24));
+		});
+		_cpuHero.History.SeedMinutes(HistoryLog.Minutes(rows, r => r.CpuTemp));
+		_gpuHero.History.SeedMinutes(HistoryLog.Minutes(rows, r => r.GpuTemp));
+		_powerTile.History.SeedMinutes(HistoryLog.Minutes(rows, r => r.TotalPower));
 		await RefreshAsync();
 		_timer.Start();
 		_updateTimer.Start();
@@ -464,9 +594,28 @@ public sealed class MainForm : Form
 			Margin = new Padding(0),
 			Anchor = AnchorStyles.Right
 		};
+		// saved values first, handlers after, so restoring them does not trigger saves or refreshes
+		_range.SelectedIndex = Math.Clamp(_settings.HistoryRange, 0, 2);
+		ApplyRange();
+		_filter.SelectedIndex = Math.Clamp(_settings.Filter, 0, 2);
+		_cpuAlarm.Value = _settings.CpuAlarm;
+		_gpuAlarm.Value = _settings.GpuAlarm;
+		_topMost.Checked = _settings.TopMost;
+		base.TopMost = _settings.TopMost;
+
+		_range.Margin = new Padding(0, S(2), S(12), 0);
+		_range.SelectedIndexChanged += delegate
+		{
+			ApplyRange();
+			_settings.HistoryRange = _range.SelectedIndex;
+			_settings.Save();
+		};
+		right.Controls.Add(_range);
 		_filter.Margin = new Padding(0, S(2), S(12), 0);
 		_filter.SelectedIndexChanged += async delegate
 		{
+			_settings.Filter = _filter.SelectedIndex;
+			_settings.Save();
 			_rowKeys.Clear();
 			await RefreshAsync();
 		};
@@ -474,12 +623,24 @@ public sealed class MainForm : Form
 		right.Controls.Add(Lbl("Alarm", new Padding(0, S(9), S(8), 0)));
 		_cpuAlarm.Margin = new Padding(0, S(2), S(6), 0);
 		_gpuAlarm.Margin = new Padding(0, S(2), S(12), 0);
+		_cpuAlarm.ValueChanged += delegate
+		{
+			_settings.CpuAlarm = _cpuAlarm.Value;
+			_settings.Save();
+		};
+		_gpuAlarm.ValueChanged += delegate
+		{
+			_settings.GpuAlarm = _gpuAlarm.Value;
+			_settings.Save();
+		};
 		right.Controls.Add(_cpuAlarm);
 		right.Controls.Add(_gpuAlarm);
 		_topMost.Margin = new Padding(0, S(2), S(12), 0);
 		_topMost.CheckedChanged += delegate
 		{
 			base.TopMost = _topMost.Checked;
+			_settings.TopMost = _topMost.Checked;
+			_settings.Save();
 		};
 		right.Controls.Add(_topMost);
 		_autostart.Margin = new Padding(0, S(2), S(12), 0);
@@ -542,6 +703,11 @@ public sealed class MainForm : Form
 		return header;
 	}
 
+	private void ApplyRange()
+	{
+		_cpuHero.Range = _gpuHero.Range = _powerTile.Range = _range.SelectedIndex;
+	}
+
 	private void BuildTray()
 	{
 		_tray.Icon = AppIcon;
@@ -552,6 +718,27 @@ public sealed class MainForm : Form
 		{
 			RestoreFromTray();
 		});
+		menu.Items.Add("Mini mod  (Ctrl+Alt+M)", null, delegate
+		{
+			ToggleMini();
+		});
+		_clickThroughItem.Click += delegate
+		{
+			_mini.ClickThrough = !_mini.ClickThrough; // the only way back once clicks pass through the mini window
+			SaveMiniSettings();
+		};
+		menu.Items.Add(_clickThroughItem);
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add("Oyun raporları", null, delegate
+		{
+			ShowReports();
+		});
+		menu.Items.Add("Geçmiş kayıtları (CSV)", null, delegate
+		{
+			System.IO.Directory.CreateDirectory(HistoryLog.Folder);
+			System.Diagnostics.Process.Start("explorer.exe", "\"" + HistoryLog.Folder + "\"");
+		});
+		menu.Items.Add(new ToolStripSeparator());
 		menu.Items.Add("Çıkış", null, delegate
 		{
 			ExitApp();
@@ -561,6 +748,33 @@ public sealed class MainForm : Form
 		{
 			RestoreFromTray();
 		};
+		_tray.BalloonTipClicked += delegate
+		{
+			if (_balloonOpensReports)
+			{
+				ShowReports();
+			}
+		};
+	}
+
+	private void ShowReports()
+	{
+		_reports?.Close(); // rebuilt each time so it always lists the latest report
+		_reports = new ReportsForm(AppIcon);
+		_reports.Show();
+		_reports.Activate();
+	}
+
+	private void ShowBalloon(string title, string text, ToolTipIcon icon, bool opensReports = false)
+	{
+		_balloonOpensReports = opensReports;
+		_tray.ShowBalloonTip(5000, title, text, icon);
+	}
+
+	private void OnGameFinished(GameReport report)
+	{
+		GameWatcher.Save(report);
+		ShowBalloon("Oyun raporu", GameWatcher.Describe(report), ToolTipIcon.Info, opensReports: true);
 	}
 
 	private async Task CheckUpdateAsync()
@@ -579,7 +793,7 @@ public sealed class MainForm : Form
 		_update = update;
 		_updateBadge.SetText("Güncelleme var · v" + update.Version);
 		_updateBadge.Visible = true;
-		_tray.ShowBalloonTip(5000, "Sistem İzleme", "Yeni sürüm hazır: v" + update.Version + ". Güncellemek için uygulamadaki mavi düğmeye tıklayın.", ToolTipIcon.Info);
+		ShowBalloon("Sistem İzleme", "Yeni sürüm hazır: v" + update.Version + ". Güncellemek için uygulamadaki mavi düğmeye tıklayın.", ToolTipIcon.Info);
 	}
 
 	private async Task InstallUpdateAsync()
@@ -621,7 +835,7 @@ public sealed class MainForm : Form
 	}
 
 	/// <summary>Updates the RAM tile and runs the automatic mode; called every second, also while in the tray.</summary>
-	private void ApplyMemory()
+	private MemoryCleaner.Status ApplyMemory()
 	{
 		MemoryCleaner.Status m = MemoryCleaner.Get();
 		_ramTile.Set(m);
@@ -629,6 +843,7 @@ public sealed class MainForm : Form
 		{
 			_ = PurgeStandbyAsync(automatic: true);
 		}
+		return m;
 	}
 
 	private async Task PurgeStandbyAsync(bool automatic)
@@ -758,7 +973,12 @@ public sealed class MainForm : Form
 			{
 				Summary s = snapshot.Summary;
 				ApplySummary(s, snapshot.Readings); // also feeds tile history, so it runs while in tray
-				ApplyMemory();
+				MemoryCleaner.Status mem = ApplyMemory();
+				_log.Add(s, mem.Total > 0 ? (float)(mem.Used * 100.0 / mem.Total) : null);
+				if (_games.Tick(s, _settings.Games) is GameReport finished)
+				{
+					OnGameFinished(finished);
+				}
 				ApplyTrayAndAlarm(s);
 				if (!base.Visible)
 				{
@@ -843,6 +1063,11 @@ public sealed class MainForm : Form
 	{
 		string text = "CPU " + Fmt(s.CpuTemp, "°C", 0) + "  •  GPU " + Fmt(s.GpuTemp, "°C", 0) + "  •  " + Fmt(s.TotalPower, "W", 0);
 		_tray.Text = text.Length > 127 ? text.Substring(0, 127) : text;
+		Icon icon = _trayTemp.For(s.CpuTemp) ?? AppIcon; // same instance while the temperature is unchanged
+		if (!ReferenceEquals(_tray.Icon, icon))
+		{
+			_tray.Icon = icon;
+		}
 		List<string> hot = new List<string>();
 		if (s.CpuTemp >= (float)_cpuAlarm.Value)
 		{
@@ -856,7 +1081,7 @@ public sealed class MainForm : Form
 		if (hot.Count > 0 && DateTime.Now - _lastAlarm >= TimeSpan.FromMinutes(1))
 		{
 			_lastAlarm = DateTime.Now;
-			_tray.ShowBalloonTip(5000, "Sıcaklık alarmı", string.Join("  •  ", hot) + " — eşik aşıldı", ToolTipIcon.Warning);
+			ShowBalloon("Sıcaklık alarmı", string.Join("  •  ", hot) + " — eşik aşıldı", ToolTipIcon.Warning);
 		}
 	}
 

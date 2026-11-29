@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -36,6 +36,85 @@ public sealed class Series
 
 	/// <summary>0 = oldest kept sample.</summary>
 	public float? this[int i] => _buf[(_head - Count + i + Capacity) % Capacity];
+}
+
+/// <summary>
+/// One value at three resolutions, 120 points each: 2 min (1 s), 1 h (30 s), 24 h (12 min).
+/// Temperatures keep the peak of each bucket so short spikes stay visible; power keeps the average.
+/// </summary>
+public sealed class History
+{
+	public static readonly string[] RangeLabels = { "2 dk", "1 sa", "24 sa" };
+
+	private static readonly int[] SecondsPerPoint = { 1, 30, 720 };
+
+	private readonly bool _peak;
+
+	private readonly int[] _n = new int[3];
+
+	private readonly int[] _count = new int[3];
+
+	private readonly float[] _acc = new float[3];
+
+	public Series[] Ranges { get; } = { new Series(), new Series(), new Series() };
+
+	public History(bool peak)
+	{
+		_peak = peak;
+	}
+
+	/// <summary>One sample per second.</summary>
+	public void Push(float? v)
+	{
+		for (int r = 0; r < 3; r++)
+		{
+			Add(r, v);
+			if (++_n[r] >= SecondsPerPoint[r])
+			{
+				Flush(r);
+			}
+		}
+	}
+
+	private void Add(int r, float? v)
+	{
+		if (!v.HasValue)
+		{
+			return;
+		}
+		_acc[r] = _count[r] == 0 ? v.Value : _peak ? Math.Max(_acc[r], v.Value) : _acc[r] + v.Value;
+		_count[r]++;
+	}
+
+	private void Flush(int r)
+	{
+		Ranges[r].Push(_count[r] == 0 ? null : _peak ? _acc[r] : _acc[r] / _count[r]);
+		_n[r] = 0;
+		_count[r] = 0;
+		_acc[r] = 0;
+	}
+
+	/// <summary>
+	/// Fills the 1 h and 24 h ranges from the per-minute log (oldest first, null = no data that minute),
+	/// so the long charts survive restarts.
+	/// </summary>
+	public void SeedMinutes(IReadOnlyList<float?> minutes)
+	{
+		int skip = minutes.Count % 12; // align 12-minute buckets so the newest one ends now
+		for (int i = skip; i + 12 <= minutes.Count; i += 12)
+		{
+			for (int j = 0; j < 12; j++)
+			{
+				Add(2, minutes[i + j]);
+			}
+			Flush(2);
+		}
+		for (int i = Math.Max(0, minutes.Count - 60); i < minutes.Count; i++)
+		{
+			Ranges[1].Push(minutes[i]); // one minute = two 30-second points
+			Ranges[1].Push(minutes[i]);
+		}
+	}
 }
 
 /// <summary>Rounded dark card; subclasses draw their content in <see cref="Draw"/>.</summary>
@@ -135,8 +214,19 @@ public class Card : Panel
 	/// <summary>Area + line of the series inside <paramref name="r"/>; newest sample at the right edge.</summary>
 	protected void DrawSpark(Graphics g, Rectangle r, Series s, Color color, float? lo = null, float? hi = null)
 	{
-		if (s.Count < 2 || r.Width < 10 || r.Height < 10)
+		if (r.Width < 10 || r.Height < 10)
 		{
+			return;
+		}
+		int points = 0;
+		for (int i = 0; i < s.Count && points < 2; i++)
+		{
+			points += s[i].HasValue ? 1 : 0;
+		}
+		if (points < 2)
+		{
+			// a fresh 1 h / 24 h range has nothing to draw yet; say so instead of an empty box
+			TextRenderer.DrawText(g, "Veri toplanıyor…", Tiny, r, TextFaint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
 			return;
 		}
 		float min = lo ?? (s.Min ?? 0f) - 2f;
@@ -185,7 +275,9 @@ public sealed class HeroTile : Card
 {
 	private readonly Color _color;
 
-	private readonly Series _series = new Series();
+	private readonly History _history = new History(peak: true);
+
+	private int _range;
 
 	private float? _temp;
 
@@ -204,12 +296,26 @@ public sealed class HeroTile : Card
 		_temp = temp;
 		_device = device;
 		_stats = stats;
-		_series.Push(temp);
+		_history.Push(temp);
 		Invalidate();
+	}
+
+	public History History => _history;
+
+	/// <summary>0 = 2 min, 1 = 1 h, 2 = 24 h.</summary>
+	public int Range
+	{
+		get => _range;
+		set
+		{
+			_range = value;
+			Invalidate();
+		}
 	}
 
 	protected override void Draw(Graphics g)
 	{
+		Series _series = _history.Ranges[_range];
 		int pad = Pad;
 		int level = Level(_temp);
 		DrawChip(g, LevelText(level), level, Width - pad, pad - (int)(6 * K), K, Tiny);
@@ -248,7 +354,7 @@ public sealed class HeroTile : Card
 		Rectangle spark = new Rectangle(pad, y, Width - 2 * pad, Height - pad - footer - (int)(6 * K) - y);
 		DrawSpark(g, spark, _series, _color);
 		int fy = Height - pad - footer + (int)(2 * K);
-		TextRenderer.DrawText(g, "−2 dk", Tiny, new Point(pad, fy), TextFaint, NoPad);
+		TextRenderer.DrawText(g, "−" + History.RangeLabels[_range], Tiny, new Point(pad, fy), TextFaint, NoPad);
 		string mm = _series.Min.HasValue ? "min " + _series.Min.Value.ToString("N1", Tr) + " · maks " + _series.Max!.Value.ToString("N1", Tr) : "";
 		Size ms = TextRenderer.MeasureText(g, mm, Tiny, Size.Empty, NoPad);
 		TextRenderer.DrawText(g, mm, Tiny, new Point((Width - ms.Width) / 2, fy), TextFaint, NoPad);
@@ -260,7 +366,9 @@ public sealed class HeroTile : Card
 /// <summary>Total CPU+GPU power, share bar and 2-minute chart.</summary>
 public sealed class PowerTile : Card
 {
-	private readonly Series _series = new Series();
+	private readonly History _history = new History(peak: false);
+
+	private int _range;
 
 	private float? _cpu;
 
@@ -276,12 +384,25 @@ public sealed class PowerTile : Card
 	public void Set(float? cpu, float? gpu, float? total)
 	{
 		(_cpu, _gpu, _total) = (cpu, gpu, total);
-		_series.Push(total);
+		_history.Push(total);
 		Invalidate();
+	}
+
+	public History History => _history;
+
+	public int Range
+	{
+		get => _range;
+		set
+		{
+			_range = value;
+			Invalidate();
+		}
 	}
 
 	protected override void Draw(Graphics g)
 	{
+		Series _series = _history.Ranges[_range];
 		int pad = Pad;
 		int y = pad + (int)(30 * K);
 		y += DrawValue(g, Fmt(_total, "", 1), "W", Big, Unit, pad, y, TextMain) + (int)(18 * K);

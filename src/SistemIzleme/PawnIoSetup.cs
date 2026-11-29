@@ -21,7 +21,7 @@ internal static class PawnIoSetup
 
 	internal const string Sha256 = "1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032";
 
-	private static readonly string DeclinedFlag = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SistemIzleme", "pawnio-reddedildi");
+	private static readonly string DeclinedFlag = Path.Combine(Settings.Folder, "pawnio-reddedildi");
 
 	internal static bool IsInstalled()
 	{
