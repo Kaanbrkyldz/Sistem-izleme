@@ -16,6 +16,9 @@ public sealed class HardwareService : IDisposable
 
 	private int _reads;
 
+	/// <summary>A game from the list is running: poll the GPU and motherboard every 2 s instead of every second.</summary>
+	public volatile bool Gaming;
+
 	public static bool IsAdministrator()
 	{
 		using WindowsIdentity ntIdentity = WindowsIdentity.GetCurrent();
@@ -48,19 +51,31 @@ public sealed class HardwareService : IDisposable
 				_computer = computer;
 			}
 			List<SensorReading> list = new List<SensorReading>();
-			// disks (SMART) and RAM modules (SPD over SMBus) change slowly: query them every 5th read only
-			bool slowTick = _reads++ % 5 == 0;
+			bool slowTick = _reads % 5 == 0, evenTick = _reads % 2 == 0;
+			_reads++;
+			bool gaming = Gaming;
 			foreach (IHardware item in _computer.Hardware)
 			{
-				if (slowTick || (item.HardwareType != HardwareType.Storage && item.HardwareType != HardwareType.Memory))
+				bool update = item.HardwareType switch
+				{
+					// disks (SMART), RAM modules (SPD over SMBus) and the unused-for-tiles iGPU change slowly
+					HardwareType.Storage or HardwareType.Memory => slowTick,
+					HardwareType.GpuAmd or HardwareType.GpuIntel when !IsDiscreteGpu(item.HardwareType, item.Name) => slowTick,
+					// in a game, ask the GPU driver (~50 ms of NVAPI/NVML calls) and the Super I/O chip half as often
+					HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel or HardwareType.Motherboard when gaming => evenTick,
+					_ => true
+				};
+				if (update)
 				{
 					UpdateSafe(item);
 				}
 				Collect(item, item.Name, item.HardwareType, isSub: false, list);
-				IHardware[] subHardware = item.SubHardware;
-				foreach (IHardware hardware in subHardware)
+				foreach (IHardware hardware in item.SubHardware)
 				{
-					UpdateSafe(hardware);
+					if (update)
+					{
+						UpdateSafe(hardware);
+					}
 					Collect(hardware, item.Name + " / " + hardware.Name, item.HardwareType, isSub: true, list);
 				}
 			}

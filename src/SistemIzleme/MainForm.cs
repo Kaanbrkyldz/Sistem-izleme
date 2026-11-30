@@ -109,6 +109,12 @@ public sealed class MainForm : Form
 
 	private readonly ToolStripMenuItem _clickThroughItem = new ToolStripMenuItem("Mini: tıklamayı geçir");
 
+	private readonly ToolStripMenuItem _soundItem = new ToolStripMenuItem("Alarm sesi");
+
+	private string? _trendWarning;
+
+	private DateTime _trendChecked = DateTime.MinValue;
+
 	private ReportsForm? _reports;
 
 	/// <summary>The last balloon was a game report, so clicking it opens the reports window.</summary>
@@ -184,6 +190,7 @@ public sealed class MainForm : Form
 		_updateTimer.Tick += async delegate
 		{
 			await CheckUpdateAsync();
+			await CheckTrendAsync();
 		};
 		base.FormClosing += delegate(object? _, FormClosingEventArgs e)
 		{
@@ -413,6 +420,7 @@ public sealed class MainForm : Form
 		_updateTimer.Start();
 		await SyncAutostartAsync();
 		await CheckUpdateAsync();
+		await CheckTrendAsync();
 		// the previous version may still have been exiting at startup; its .old is free a minute later
 		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
 		_ = Task.Run(async () =>
@@ -728,6 +736,13 @@ public sealed class MainForm : Form
 			SaveMiniSettings();
 		};
 		menu.Items.Add(_clickThroughItem);
+		_soundItem.Checked = _settings.AlarmSound;
+		_soundItem.Click += delegate
+		{
+			_settings.AlarmSound = _soundItem.Checked = !_settings.AlarmSound;
+			_settings.Save();
+		};
+		menu.Items.Add(_soundItem);
 		menu.Items.Add(new ToolStripSeparator());
 		menu.Items.Add("Oyun raporları", null, delegate
 		{
@@ -979,7 +994,8 @@ public sealed class MainForm : Form
 				{
 					OnGameFinished(finished);
 				}
-				ApplyTrayAndAlarm(s);
+				_service.Gaming = _games.CurrentGame != null;
+				ApplyTrayAndAlarm(s, snapshot.Readings);
 				if (!base.Visible)
 				{
 					return; // in tray: skip grid work
@@ -1020,9 +1036,6 @@ public sealed class MainForm : Form
 			_small[i].Set(title, value);
 		}
 
-		int level = s.CpuTemp >= (float)_cpuAlarm.Value || s.GpuTemp >= (float)_gpuAlarm.Value ? 2 : (s.CpuTemp >= 80f || s.GpuTemp >= 80f || s.CpuHasNoTemperature) ? 1 : 0;
-		_chip.Set(level switch { 2 => "Alarm eşiği aşıldı", 1 when s.CpuHasNoTemperature => "CPU okunamıyor", 1 => "Sıcak", _ => "Her şey normal" }, level);
-
 		List<string> list = new List<string>();
 		if (!_isAdmin)
 		{
@@ -1031,6 +1044,10 @@ public sealed class MainForm : Form
 		if (s.CpuHasNoTemperature)
 		{
 			list.Add("⚠ CPU sıcaklığı okunamıyor. PawnIO sürücüsünü kurup uygulamayı yeniden başlatın: https://pawnio.eu");
+		}
+		if (_trendWarning != null)
+		{
+			list.Add("⚠ " + _trendWarning);
 		}
 		_warning.Text = string.Join(Environment.NewLine, list);
 		_warning.Visible = list.Count > 0;
@@ -1059,7 +1076,7 @@ public sealed class MainForm : Form
 		return list;
 	}
 
-	private void ApplyTrayAndAlarm(Summary s)
+	private void ApplyTrayAndAlarm(Summary s, IReadOnlyList<SensorReading> readings)
 	{
 		string text = "CPU " + Fmt(s.CpuTemp, "°C", 0) + "  •  GPU " + Fmt(s.GpuTemp, "°C", 0) + "  •  " + Fmt(s.TotalPower, "W", 0);
 		_tray.Text = text.Length > 127 ? text.Substring(0, 127) : text;
@@ -1077,11 +1094,38 @@ public sealed class MainForm : Form
 		{
 			hot.Add("GPU " + Fmt(s.GpuTemp, "°C", 0));
 		}
-		// one balloon per minute at most; Windows itself mutes it during full-screen games
+		hot.AddRange(Alarms.Extra(readings, s.GpuName, _settings));
+
+		int level = hot.Count > 0 ? 2 : (s.CpuTemp >= 80f || s.GpuTemp >= 80f || s.CpuHasNoTemperature) ? 1 : 0;
+		_chip.Set(level switch { 2 => "Alarm eşiği aşıldı", 1 when s.CpuHasNoTemperature => "CPU okunamıyor", 1 => "Sıcak", _ => "Her şey normal" }, level);
+
+		// one balloon per minute at most; Windows itself mutes it during full-screen games, the sound is not muted
 		if (hot.Count > 0 && DateTime.Now - _lastAlarm >= TimeSpan.FromMinutes(1))
 		{
 			_lastAlarm = DateTime.Now;
 			ShowBalloon("Sıcaklık alarmı", string.Join("  •  ", hot) + " — eşik aşıldı", ToolTipIcon.Warning);
+			if (_settings.AlarmSound)
+			{
+				System.Media.SystemSounds.Exclamation.Play();
+			}
+		}
+	}
+
+	/// <summary>Daily look at the 30-day log; the balloon repeats at most weekly, the window line stays while it holds.</summary>
+	private async Task CheckTrendAsync()
+	{
+		if (DateTime.Now - _trendChecked < TimeSpan.FromHours(20))
+		{
+			return;
+		}
+		_trendChecked = DateTime.Now;
+		string? warning = await Task.Run(() => ThermalTrend.Warning(HistoryLog.ReadRecent(TimeSpan.FromDays(30)), DateTime.Now));
+		_trendWarning = warning;
+		if (warning != null && !_closing && (_settings.TrendWarned is not DateTime last || DateTime.Now - last >= TimeSpan.FromDays(7)))
+		{
+			_settings.TrendWarned = DateTime.Now;
+			_settings.Save();
+			ShowBalloon("Sistem İzleme", warning, ToolTipIcon.Warning);
 		}
 	}
 

@@ -83,12 +83,12 @@ public sealed class HistoryLog
 		_nCpuW = _nGpuW = _nTotW = _nRam = 0;
 	}
 
-	/// <summary>Rows of the last <paramref name="span"/> from today's and yesterday's files.</summary>
+	/// <summary>Rows of the last <paramref name="span"/>, one file per day.</summary>
 	public static List<Row> ReadRecent(TimeSpan span)
 	{
 		DateTime from = DateTime.Now - span;
 		List<Row> rows = new List<Row>();
-		foreach (DateTime day in new[] { from.Date, DateTime.Now.Date }.Distinct())
+		for (DateTime day = from.Date; day <= DateTime.Now.Date; day = day.AddDays(1))
 		{
 			string file = Path.Combine(Folder, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".csv");
 			if (!File.Exists(file))

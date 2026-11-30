@@ -24,6 +24,20 @@ public sealed class Settings
 
 	public int GpuAlarm { get; set; } = 83;
 
+	// extra alarms, °C; 0 = off (edit in ayarlar.json)
+	public int GpuHotspotAlarm { get; set; } = 105;
+
+	public int GpuMemoryAlarm { get; set; } = 100;
+
+	public int VrmAlarm { get; set; } = 105;
+
+	public int SsdAlarm { get; set; } = 70;
+
+	public bool AlarmSound { get; set; }
+
+	/// <summary>Last time the thermal trend balloon was shown; it repeats at most weekly.</summary>
+	public DateTime? TrendWarned { get; set; }
+
 	public bool TopMost { get; set; }
 
 	public int Filter { get; set; }

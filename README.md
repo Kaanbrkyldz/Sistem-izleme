@@ -21,7 +21,8 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 - VRM, yonga seti, SSD'ler ve kasa sıcaklığı
 - **RAM temizle**: bekleme belleğini (standby list) boşaltır; "Oto" açıksa boş RAM azalınca kendiliğinden yapar (ISLC gibi). Çalışan programların belleğine dokunmaz, bu yüzden oyunda takılma yapmaz.
 - Tüm sensörler tablosu (sıcaklık + güç / fan + yük / hepsi)
-- Alarm: CPU veya GPU eşiği aşınca bildirim
+- Alarm: CPU veya GPU eşiği aşınca bildirim; ayrıca GPU sıcak nokta (105 °C), GPU bellek (100 °C), VRM (105 °C) ve SSD (70 °C) için. Bu eşikler `ayarlar.json` içinde değiştirilir (0 = kapalı). Tepsi menüsü → "Alarm sesi" ile tam ekran oyunda da duyulur
+- **Isınma eğilimi**: son 7 günü 2-4 hafta öncesiyle *aynı güç seviyesinde* karşılaştırır; CPU/GPU 5 °C'den fazla ısınmışsa toz/fan/macun uyarısı verir (en az 2 hafta kayıt gerekir)
 - **Mini mod**: her zaman üstte duran küçük pencere; **Ctrl+Alt+M** ile her yerden aç/kapat, sağ tıkla saydamlık ve "tıklamayı geçir" (fare oyuna gider; kapatmak için tepsi menüsü)
 - **Tepside canlı sıcaklık**: tepsi simgesi CPU sıcaklığını rakamla gösterir, renk sıcaklığa göre değişir
 - **Geçmiş**: grafikler 2 dk / 1 sa / 24 sa; her dakika `%AppData%\SistemIzleme\gecmis\` altına Excel'de açılan CSV yazılır (30 gün saklanır)
