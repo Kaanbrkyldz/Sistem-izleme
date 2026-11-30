@@ -46,7 +46,7 @@ public sealed class ReportsForm : Form
 		grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Surface;
 		grid.DefaultCellStyle.BackColor = Surface;
 		grid.DefaultCellStyle.ForeColor = TextMain;
-		grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(38, 48, 66);
+		grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(50, 50, 56);
 		grid.DefaultCellStyle.SelectionForeColor = TextMain;
 		grid.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
 		foreach ((string name, float weight) in new[] { ("Oyun", 22f), ("Başlangıç", 18f), ("Süre", 9f), ("CPU maks", 10f), ("GPU maks", 10f), ("CPU ort.", 10f), ("GPU ort.", 10f), ("Ort. güç", 10f), ("Enerji", 10f) })

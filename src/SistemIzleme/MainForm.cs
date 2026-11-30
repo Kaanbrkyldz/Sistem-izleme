@@ -11,27 +11,27 @@ namespace SistemIzleme;
 
 public sealed class MainForm : Form
 {
-	internal static readonly Color Bg = Color.FromArgb(15, 17, 21);
+	internal static readonly Color Bg = Color.FromArgb(18, 18, 18);
 
-	internal static readonly Color Surface = Color.FromArgb(25, 28, 36);
+	internal static readonly Color Surface = Color.FromArgb(29, 29, 31);
 
-	internal static readonly Color SurfaceAlt = Color.FromArgb(38, 42, 52);
+	internal static readonly Color SurfaceAlt = Color.FromArgb(42, 42, 45);
 
-	internal static readonly Color CardBorder = Color.FromArgb(34, 37, 46);
+	internal static readonly Color CardBorder = Color.FromArgb(40, 40, 43);
 
-	internal static readonly Color GroupAlt = Color.FromArgb(30, 33, 42);
+	internal static readonly Color GroupAlt = Color.FromArgb(35, 35, 38);
 
-	internal static readonly Color TextMain = Color.FromArgb(232, 234, 240);
+	internal static readonly Color TextMain = Color.FromArgb(237, 237, 237);
 
-	internal static readonly Color TextDim = Color.FromArgb(138, 144, 160);
+	internal static readonly Color TextDim = Color.FromArgb(154, 154, 159);
 
-	internal static readonly Color TextFaint = Color.FromArgb(108, 114, 128);
+	internal static readonly Color TextFaint = Color.FromArgb(115, 115, 120);
 
 	internal static readonly Color Accent = Color.FromArgb(88, 166, 255);
 
-	internal static readonly Color CpuColor = Color.FromArgb(240, 168, 60);
+	internal static readonly Color CpuColor = Color.FromArgb(45, 212, 191);
 
-	internal static readonly Color GpuColor = Color.FromArgb(76, 201, 128);
+	internal static readonly Color GpuColor = Color.FromArgb(167, 139, 250);
 
 	internal static readonly Color Good = Color.FromArgb(76, 201, 128);
 

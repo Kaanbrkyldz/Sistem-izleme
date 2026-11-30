@@ -9,9 +9,9 @@ namespace SistemIzleme;
 /// <summary>Owner-drawn dark control base: double buffered, hover tracking, hand cursor.</summary>
 public abstract class FlatControl : Control
 {
-	protected static readonly Color Field = Color.FromArgb(30, 33, 42);
+	protected static readonly Color Field = Color.FromArgb(34, 34, 37);
 
-	protected static readonly Color FieldHover = Color.FromArgb(40, 44, 55);
+	protected static readonly Color FieldHover = Color.FromArgb(46, 46, 50);
 
 	protected const TextFormatFlags Center = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
 

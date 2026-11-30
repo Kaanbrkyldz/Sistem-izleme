@@ -633,7 +633,7 @@ public sealed class RamTile : Card
 		_buttonRect = new Rectangle(Width - pad - ls.Width - (int)(20 * K), y, ls.Width + (int)(20 * K), ls.Height + (int)(8 * K));
 		bool hover = _buttonRect.Contains(_mouse) && !_busy;
 		using (GraphicsPath bp = Round(_buttonRect, _buttonRect.Height / 2f))
-		using (SolidBrush bb = new SolidBrush(hover ? Color.FromArgb(52, 58, 72) : SurfaceAlt))
+		using (SolidBrush bb = new SolidBrush(hover ? Color.FromArgb(56, 56, 60) : SurfaceAlt))
 		{
 			g.FillPath(bb, bp);
 		}

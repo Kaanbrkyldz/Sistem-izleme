@@ -50,7 +50,7 @@ public sealed class TrayTemperature : IDisposable
 				SizeF ts = g.MeasureString(text, font, PointF.Empty, StringFormat.GenericTypographic);
 				if (ts.Width <= size.Width - 1 && ts.Height <= size.Height + 2)
 				{
-					using SolidBrush ink = new SolidBrush(Color.FromArgb(15, 17, 21));
+					using SolidBrush ink = new SolidBrush(Color.FromArgb(18, 18, 18));
 					g.DrawString(text, font, ink, (size.Width - ts.Width) / 2f, (size.Height - ts.Height) / 2f, StringFormat.GenericTypographic);
 					break;
 				}
