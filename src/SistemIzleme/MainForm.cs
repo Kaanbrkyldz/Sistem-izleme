@@ -74,7 +74,11 @@ public sealed class MainForm : Form
 
 	private DateTime _lastPurge = DateTime.MinValue;
 
-	private readonly StatusChip _chip = new StatusChip();
+	private readonly StatusBanner _banner = new StatusBanner();
+
+	private TableLayoutPanel _root = null!;
+
+	private readonly Card _sensorCard = new Card();
 
 	private readonly Label _status = new Label();
 
@@ -484,27 +488,30 @@ public sealed class MainForm : Form
 
 	private void BuildLayout()
 	{
-		TableLayoutPanel root = new TableLayoutPanel
+		TableLayoutPanel root = _root = new TableLayoutPanel
 		{
 			Dock = DockStyle.Fill,
 			ColumnCount = 1,
-			RowCount = 4,
+			RowCount = 5,
 			Padding = new Padding(S(12), S(10), S(12), S(12)),
 			BackColor = Bg
 		};
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+		root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(56)));
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(484)));
 		root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
 		root.Controls.Add(BuildHeader(), 0, 0);
+		_banner.Margin = new Padding(S(6), S(4), S(6), S(8));
+		root.Controls.Add(_banner, 0, 1);
 
 		_warning.AutoSize = true;
 		_warning.ForeColor = Warn;
 		_warning.Margin = new Padding(S(8), 0, S(8), S(6));
 		_warning.Visible = false;
 		_warning.MaximumSize = new Size(S(1600), 0);
-		root.Controls.Add(_warning, 0, 1);
+		root.Controls.Add(_warning, 0, 2);
 
 		TableLayoutPanel bento = new TableLayoutPanel
 		{
@@ -542,17 +549,38 @@ public sealed class MainForm : Form
 		{
 			await PurgeStandbyAsync(automatic: false);
 		};
-		root.Controls.Add(bento, 0, 2);
+		root.Controls.Add(bento, 0, 3);
 
-		Card list = new Card
+		_sensorCard.Padding = new Padding(S(12), S(40), S(12), S(12));
+		_sensorCard.Cursor = Cursors.Hand; // the grid keeps its own cursor; only the title strip is clickable
+		_sensorCard.MouseClick += (_, e) =>
 		{
-			Title = "Tüm sensörler",
-			Padding = new Padding(S(12), S(40), S(12), S(12))
+			if (e.Y < S(40))
+			{
+				_settings.SensorsOpen = !_settings.SensorsOpen;
+				_settings.Save();
+				ApplySensorsOpen();
+			}
 		};
 		ConfigureGrid();
-		list.Controls.Add(_grid);
-		root.Controls.Add(list, 0, 3);
+		_sensorCard.Controls.Add(_grid);
+		root.Controls.Add(_sensorCard, 0, 4);
+		ApplySensorsOpen();
 		base.Controls.Add(root);
+	}
+
+	/// <summary>Collapsed: the tiles take the freed space and the grid is not updated.</summary>
+	private void ApplySensorsOpen()
+	{
+		bool open = _settings.SensorsOpen;
+		_sensorCard.Title = open ? "Tüm sensörler  ▾" : "Tüm sensörler  ▸";
+		_root.SuspendLayout();
+		_root.RowStyles[3] = open ? new RowStyle(SizeType.Absolute, S(484)) : new RowStyle(SizeType.Percent, 100f);
+		_root.RowStyles[4] = open ? new RowStyle(SizeType.Percent, 100f) : new RowStyle(SizeType.Absolute, S(52));
+		_grid.Visible = open;
+		_rowKeys.Clear(); // rows were not updated while collapsed
+		_root.ResumeLayout();
+		_sensorCard.Invalidate();
 	}
 
 	private Control BuildHeader()
@@ -579,9 +607,6 @@ public sealed class MainForm : Form
 			Margin = new Padding(0)
 		};
 		left.Controls.Add(Lbl("Sistem İzleme", new Padding(0, 0, S(12), 0), new Font("Segoe UI Semibold", 15f), TextMain));
-		_chip.Margin = new Padding(0, S(8), S(12), 0);
-		_chip.Set("Yükleniyor", -1);
-		left.Controls.Add(_chip);
 		_status.AutoSize = true;
 		_status.ForeColor = TextDim;
 		_status.Margin = new Padding(0, S(9), 0, 0);
@@ -1000,7 +1025,10 @@ public sealed class MainForm : Form
 				{
 					return; // in tray: skip grid work
 				}
-				ApplyGrid(snapshot.Readings);
+				if (_settings.SensorsOpen)
+				{
+					ApplyGrid(snapshot.Readings);
+				}
 				_status.Text = DateTime.Now.ToString("HH:mm:ss", Tr) + "  ·  her 1 sn";
 			}
 		}
@@ -1097,7 +1125,7 @@ public sealed class MainForm : Form
 		hot.AddRange(Alarms.Extra(readings, s.GpuName, _settings));
 
 		int level = hot.Count > 0 ? 2 : (s.CpuTemp >= 80f || s.GpuTemp >= 80f || s.CpuHasNoTemperature) ? 1 : 0;
-		_chip.Set(level switch { 2 => "Alarm eşiği aşıldı", 1 when s.CpuHasNoTemperature => "CPU okunamıyor", 1 => "Sıcak", _ => "Her şey normal" }, level);
+		_banner.Set(Alarms.Banner(level, hot, s.CpuTemp, s.GpuTemp, s.CpuHasNoTemperature), level);
 
 		// one balloon per minute at most; Windows itself mutes it during full-screen games, the sound is not muted
 		if (hot.Count > 0 && DateTime.Now - _lastAlarm >= TimeSpan.FromMinutes(1))

@@ -38,6 +38,9 @@ public sealed class Settings
 	/// <summary>Last time the thermal trend balloon was shown; it repeats at most weekly.</summary>
 	public DateTime? TrendWarned { get; set; }
 
+	/// <summary>"Tüm sensörler" table expanded in the main window.</summary>
+	public bool SensorsOpen { get; set; }
+
 	public bool TopMost { get; set; }
 
 	public int Filter { get; set; }

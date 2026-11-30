@@ -191,16 +191,18 @@ public class Card : Panel
 
 	protected static string LevelText(int level) => level switch { 0 => "İyi", 1 => "Ilık", 2 => "Sıcak", _ => "—" };
 
+	public static (Color Bg, Color Fg) LevelColors(int level) => level switch
+	{
+		0 => (Color.FromArgb(18, 50, 31), Color.FromArgb(123, 224, 164)),
+		1 => (Color.FromArgb(58, 44, 18), Color.FromArgb(245, 194, 107)),
+		2 => (Color.FromArgb(58, 22, 22), Color.FromArgb(245, 154, 154)),
+		_ => (SurfaceAlt, TextDim)
+	};
+
 	/// <summary>Pill right-aligned at <paramref name="right"/>; level 0 green, 1 amber, 2 red.</summary>
 	public static void DrawChip(Graphics g, string text, int level, int right, int top, float k, Font font)
 	{
-		(Color bg, Color fg) = level switch
-		{
-			0 => (Color.FromArgb(18, 50, 31), Color.FromArgb(123, 224, 164)),
-			1 => (Color.FromArgb(58, 44, 18), Color.FromArgb(245, 194, 107)),
-			2 => (Color.FromArgb(58, 22, 22), Color.FromArgb(245, 154, 154)),
-			_ => (SurfaceAlt, TextDim)
-		};
+		(Color bg, Color fg) = LevelColors(level);
 		Size ts = TextRenderer.MeasureText(g, text, font, Size.Empty, NoPad);
 		RectangleF r = new RectangleF(right - ts.Width - 20 * k, top, ts.Width + 20 * k, ts.Height + 6 * k);
 		using (GraphicsPath p = Round(r, r.Height / 2))
@@ -671,18 +673,19 @@ public sealed class RamTile : Card
 	}
 }
 
-/// <summary>Header status pill.</summary>
-public sealed class StatusChip : Control
+/// <summary>Full-width status banner at the top of the main window; fixed height so text changes never move the layout.</summary>
+public sealed class StatusBanner : Control
 {
-	private string _text = "—";
+	private string _text = "Yükleniyor";
 
 	private int _level = -1;
 
-	public StatusChip()
+	public StatusBanner()
 	{
-		SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, value: true);
-		Font = new Font("Segoe UI", 9f);
+		SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, value: true);
+		Font = new Font("Segoe UI Semibold", 15f);
 		BackColor = Bg;
+		Dock = DockStyle.Fill;
 	}
 
 	public void Set(string text, int level)
@@ -692,17 +695,21 @@ public sealed class StatusChip : Control
 			return;
 		}
 		(_text, _level) = (text, level);
-		float k = DeviceDpi / 96f;
-		Size ts = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding);
-		Size = new Size(ts.Width + (int)(22 * k), ts.Height + (int)(8 * k));
 		Invalidate();
 	}
 
 	protected override void OnPaint(PaintEventArgs e)
 	{
-		e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-		e.Graphics.Clear(BackColor);
+		Graphics g = e.Graphics;
+		g.SmoothingMode = SmoothingMode.AntiAlias;
+		g.Clear(BackColor);
+		(Color bg, Color fg) = Card.LevelColors(_level);
 		float k = DeviceDpi / 96f;
-		Card.DrawChip(e.Graphics, _text, _level, Width - 1, (int)(1 * k), k, Font);
+		using (GraphicsPath p = Card.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 12 * k))
+		using (SolidBrush b = new SolidBrush(bg))
+		{
+			g.FillPath(b, p);
+		}
+		TextRenderer.DrawText(g, _text, Font, ClientRectangle, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
 	}
 }

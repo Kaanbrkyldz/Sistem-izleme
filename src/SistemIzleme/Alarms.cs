@@ -29,4 +29,23 @@ public static class Alarms
 		}
 		return hot;
 	}
+
+	/// <summary>Main window banner text for the level from ApplyTrayAndAlarm (-1 loading, 0 ok, 1 warm, 2 alarm).</summary>
+	public static string Banner(int level, IReadOnlyList<string> hot, float? cpu, float? gpu, bool cpuUnread)
+	{
+		if (level == 2 && hot.Count > 0)
+		{
+			return "⚠  Çok sıcak: " + hot[0] + (hot.Count > 1 ? "  (+" + (hot.Count - 1) + ")" : "");
+		}
+		if (level == 1)
+		{
+			if (cpuUnread)
+			{
+				return "CPU okunamıyor";
+			}
+			bool gpuHotter = gpu > (cpu ?? float.MinValue);
+			return "Sıcak: " + (gpuHotter ? "GPU " : "CPU ") + (gpuHotter ? gpu : cpu)!.Value.ToString("0") + " °C";
+		}
+		return level < 0 ? "Yükleniyor" : "✓  Her şey yolunda";
+	}
 }
