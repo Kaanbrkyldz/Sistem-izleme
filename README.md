@@ -16,7 +16,7 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 
 ## Özellikler
 
-- **Durum şeridi**: pencerenin en üstünde tek bakışta "Her şey yolunda" (yeşil), ısınma (turuncu) veya eşiği aşan parça (kırmızı)
+- **Durum şeridi**: pencerenin en üstünde tek bakışta "Her şey yolunda" (yeşil), ısınma (turuncu) veya eşiği aşan parça (kırmızı). Oyunda takılmanın nedenini de söyler: arka planda işlemciyi %10'dan fazla kullanan program ("Arka planda: chrome %18"), dolan ekran kartı belleği (VRAM) ve ısıdan yavaşlayan ekran kartı
 - İşlemci ve ekran kartı için büyük kutular: sıcaklık, güç, 2 dakikalık geçmiş grafiği
 - Toplam güç ve CPU/GPU payı
 - VRM, yonga seti, SSD'ler ve kasa sıcaklığı
@@ -27,7 +27,7 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 - **Mini mod**: her zaman üstte duran küçük pencere; **Ctrl+Alt+M** ile her yerden aç/kapat, sağ tıkla saydamlık ve "tıklamayı geçir" (fare oyuna gider; kapatmak için tepsi menüsü)
 - **Tepside canlı sıcaklık**: tepsi simgesi CPU sıcaklığını rakamla gösterir, renk sıcaklığa göre değişir
 - **Geçmiş**: grafikler 2 dk / 1 sa / 24 sa; her dakika `%AppData%\SistemIzleme\gecmis\` altına Excel'de açılan CSV yazılır (30 gün saklanır)
-- **Oyun raporu**: CS2, Valorant, Fortnite gibi bir oyun kapanınca süre, en yüksek CPU/GPU sıcaklığı, ortalama güç ve harcanan enerji (kWh) bildirilir; tepsi menüsü → Oyun raporları. Oyun listesi `ayarlar.json` içinde düzenlenebilir
+- **Oyun raporu**: CS2, Valorant, Fortnite gibi bir oyun kapanınca süre, en yüksek CPU/GPU sıcaklığı, ortalama güç ve harcanan enerji (kWh) bildirilir; tepsi menüsü → Oyun raporları; her maçın sıcaklık grafiği ve aynı oyunun önceki maçlarıyla karşılaştırma. Oyun listesi `ayarlar.json` içinde düzenlenebilir
 - Ayarlar (alarm eşikleri, filtre, grafik aralığı, pencere ve mini konumu) hatırlanır
 - Simge durumuna küçültünce saatin yanına iner
 - **Windows ile başlat**: açıksa bilgisayar açılınca onay sormadan tepside başlar (Görev Zamanlayıcı)

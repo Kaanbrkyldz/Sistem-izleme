@@ -828,7 +828,8 @@ public sealed class MainForm : Form
 	private void OnGameFinished(GameReport report)
 	{
 		GameWatcher.Save(report);
-		ShowBalloon("Oyun raporu", GameWatcher.Describe(report), ToolTipIcon.Info, opensReports: true);
+		string? compare = GameWatcher.Compare(report, GameWatcher.Load());
+		ShowBalloon("Oyun raporu", GameWatcher.Describe(report) + (compare != null ? "\n" + compare : ""), ToolTipIcon.Info, opensReports: true);
 	}
 
 	/// <summary>Automatic check (silent when up to date or offline), or the tray menu's manual check which always answers.</summary>

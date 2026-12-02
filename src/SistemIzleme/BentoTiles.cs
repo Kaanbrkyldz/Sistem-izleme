@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -711,5 +712,97 @@ public sealed class StatusBanner : Control
 			g.FillPath(b, p);
 		}
 		TextRenderer.DrawText(g, _text, Font, ClientRectangle, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+	}
+}
+
+/// <summary>A finished game session: CPU and GPU temperature over the whole match, plus a comparison line.</summary>
+public sealed class TraceTile : Card
+{
+	private GameReport? _report;
+
+	private string? _note;
+
+	public void Set(GameReport? report, string? note)
+	{
+		(_report, _note) = (report, note);
+		Title = report == null ? "Maç grafiği" : "Maç grafiği · " + GameWatcher.DisplayName(report.Game) + " · " + report.Start.ToString("d MMM HH:mm", Tr);
+		Invalidate();
+	}
+
+	protected override void Draw(Graphics g)
+	{
+		int pad = Pad;
+		Rectangle plot = new Rectangle(pad + (int)(34 * K), pad + (int)(26 * K), Width - 2 * pad - (int)(34 * K), Height - 2 * pad - (int)(62 * K));
+		float?[]? cpu = _report?.CpuTrace, gpu = _report?.GpuTrace;
+		List<float> all = new List<float>();
+		foreach (float?[]? t in new[] { cpu, gpu })
+		{
+			foreach (float? v in t ?? Array.Empty<float?>())
+			{
+				if (v is float f)
+				{
+					all.Add(f);
+				}
+			}
+		}
+		if (all.Count < 2 || plot.Width < 20 || plot.Height < 20)
+		{
+			string why = _report == null ? "Bir maç seçin." : "Bu maç için grafik yok (grafik kaydı v1.0.10 ile başladı).";
+			TextRenderer.DrawText(g, why, Small, plot, TextFaint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+			return;
+		}
+		float min = MathF.Floor((all.Min() - 3) / 5) * 5, max = MathF.Ceiling((all.Max() + 3) / 5) * 5;
+		int n = Math.Max(cpu?.Length ?? 0, gpu?.Length ?? 0);
+		using (Pen grid = new Pen(CardBorder))
+		{
+			foreach (float v in new[] { min, (min + max) / 2, max })
+			{
+				int y = (int)(plot.Bottom - (v - min) / (max - min) * plot.Height);
+				g.DrawLine(grid, plot.Left, y, plot.Right, y);
+				TextRenderer.DrawText(g, MathF.Round(v).ToString(Tr) + "°", Tiny, new Point(pad, y - (int)(8 * K)), TextFaint, NoPad);
+			}
+		}
+		void Line(float?[]? t, Color color)
+		{
+			if (t == null)
+			{
+				return;
+			}
+			using Pen pen = new Pen(color, 2f * K) { LineJoin = LineJoin.Round };
+			List<PointF> run = new List<PointF>();
+			for (int i = 0; i <= t.Length; i++)
+			{
+				if (i < t.Length && t[i] is float v)
+				{
+					run.Add(new PointF(plot.Left + (n == 1 ? 0 : i * plot.Width / (float)(n - 1)), plot.Bottom - (v - min) / (max - min) * plot.Height));
+				}
+				else
+				{
+					if (run.Count >= 2)
+					{
+						g.DrawLines(pen, run.ToArray());
+					}
+					run.Clear();
+				}
+			}
+		}
+		Line(cpu, CpuColor);
+		Line(gpu, GpuColor);
+		int bottom = plot.Bottom + (int)(6 * K);
+		TextRenderer.DrawText(g, "0 dk", Tiny, new Point(plot.Left, bottom), TextFaint, NoPad);
+		string end = (int)_report!.Duration.TotalMinutes + " dk";
+		TextRenderer.DrawText(g, end, Tiny, new Point(plot.Right - TextRenderer.MeasureText(end, Tiny).Width, bottom), TextFaint, NoPad);
+		using (SolidBrush cb = new SolidBrush(CpuColor), gb = new SolidBrush(GpuColor))
+		{
+			int ly = bottom + (int)(20 * K), d = (int)(8 * K);
+			g.FillEllipse(cb, plot.Left, ly + d / 2, d, d);
+			TextRenderer.DrawText(g, "CPU", Tiny, new Point(plot.Left + 2 * d, ly), TextDim, NoPad);
+			g.FillEllipse(gb, plot.Left + 7 * d, ly + d / 2, d, d);
+			TextRenderer.DrawText(g, "GPU", Tiny, new Point(plot.Left + 9 * d, ly), TextDim, NoPad);
+			if (_note != null)
+			{
+				TextRenderer.DrawText(g, _note, Small, new Rectangle(plot.Left + 15 * d, ly - (int)(2 * K), plot.Right - plot.Left - 15 * d, (int)(22 * K)), TextMain, NoPad | TextFormatFlags.EndEllipsis);
+			}
+		}
 	}
 }
