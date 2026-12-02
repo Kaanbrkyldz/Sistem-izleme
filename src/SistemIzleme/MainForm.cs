@@ -1075,7 +1075,7 @@ public sealed class MainForm : Form
 
 		SensorReading? mem = Find(r => r.HardwareName == s.GpuName && r.SensorType == SensorType.Temperature && r.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase));
 		SensorReading? gpow = Find(r => r.HardwareName == s.GpuName && r.SensorType == SensorType.Power && r.Value == s.GpuPower);
-		_gpuHero.Set(s.GpuTemp, s.GpuName ?? "GPU bulunamadı", ("Güç", Fmt(s.GpuPower, "W", 1)), ("Bellek", Fmt(mem?.Value, "°C", 1)), ("Güç maks", Fmt(gpow?.Max, "W", 1)));
+		_gpuHero.Set(s.GpuTemp, s.GpuName ?? "GPU bulunamadı", ("Güç", Fmt(s.GpuPower, "W", 1)), ("Bellek", Fmt(mem?.Value, "°C", 1)), Alarms.Vram(readings, s.GpuName) is { } vram ? ("VRAM", Alarms.VramText(vram)) : ("Güç maks", Fmt(gpow?.Max, "W", 1)));
 
 		_powerTile.Set(s.CpuPower, s.GpuPower, s.TotalPower);
 		_last = s;
@@ -1151,8 +1151,22 @@ public sealed class MainForm : Form
 		}
 		hot.AddRange(Alarms.Extra(readings, s.GpuName, _settings));
 
-		int level = hot.Count > 0 ? 2 : (s.CpuTemp >= 80f || s.GpuTemp >= 80f || s.CpuHasNoTemperature) ? 1 : 0;
-		_banner.Set(Alarms.Banner(level, hot, s.CpuTemp, s.GpuTemp, s.CpuHasNoTemperature), level);
+		List<string> warn = new List<string>();
+		if (s.CpuHasNoTemperature)
+		{
+			warn.Add("CPU okunamıyor");
+		}
+		float hottest = Math.Max(s.CpuTemp ?? 0f, s.GpuTemp ?? 0f);
+		if (hottest >= 80f)
+		{
+			warn.Add("Sıcak: " + (s.GpuTemp >= (s.CpuTemp ?? 0f) ? "GPU " : "CPU ") + Fmt(hottest, "°C", 0));
+		}
+		if (Alarms.Vram(readings, s.GpuName) is { } vram && vram.UsedMb >= vram.TotalMb * 0.95f)
+		{
+			warn.Add("VRAM dolu: " + Alarms.VramText(vram));
+		}
+		(string bannerText, int level) = Alarms.Banner(hot, warn, loading: false);
+		_banner.Set(bannerText, level);
 
 		// one balloon per minute at most; Windows itself mutes it during full-screen games, the sound is not muted
 		if (hot.Count > 0 && DateTime.Now - _lastAlarm >= TimeSpan.FromMinutes(1))

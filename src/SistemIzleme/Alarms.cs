@@ -30,22 +30,27 @@ public static class Alarms
 		return hot;
 	}
 
-	/// <summary>Main window banner text for the level from ApplyTrayAndAlarm (-1 loading, 0 ok, 1 warm, 2 alarm).</summary>
-	public static string Banner(int level, IReadOnlyList<string> hot, float? cpu, float? gpu, bool cpuUnread)
+	/// <summary>Main window banner: red when a threshold is crossed, amber for any other worry, green otherwise.</summary>
+	public static (string Text, int Level) Banner(IReadOnlyList<string> hot, IReadOnlyList<string> warn, bool loading)
 	{
-		if (level == 2 && hot.Count > 0)
+		static string More(IReadOnlyList<string> l) => l.Count > 1 ? "  (+" + (l.Count - 1) + ")" : "";
+		if (loading)
 		{
-			return "⚠  Çok sıcak: " + hot[0] + (hot.Count > 1 ? "  (+" + (hot.Count - 1) + ")" : "");
+			return ("Yükleniyor", -1);
 		}
-		if (level == 1)
+		if (hot.Count > 0)
 		{
-			if (cpuUnread)
-			{
-				return "CPU okunamıyor";
-			}
-			bool gpuHotter = gpu > (cpu ?? float.MinValue);
-			return "Sıcak: " + (gpuHotter ? "GPU " : "CPU ") + (gpuHotter ? gpu : cpu)!.Value.ToString("0") + " °C";
+			return ("⚠  Çok sıcak: " + hot[0] + More(hot), 2);
 		}
-		return level < 0 ? "Yükleniyor" : "✓  Her şey yolunda";
+		return warn.Count > 0 ? (warn[0] + More(warn), 1) : ("✓  Her şey yolunda", 0);
 	}
+
+	/// <summary>Video memory of the main GPU in MB, or null when the card does not report it.</summary>
+	public static (float UsedMb, float TotalMb)? Vram(IReadOnlyList<SensorReading> readings, string? gpuName)
+	{
+		float? Get(string name) => readings.FirstOrDefault(r => r.HardwareName == gpuName && r.SensorType == SensorType.SmallData && r.Name == name)?.Value;
+		return Get("GPU Memory Used") is float used && Get("GPU Memory Total") is float total && total > 0 ? (used, total) : null;
+	}
+
+	public static string VramText((float UsedMb, float TotalMb) v) => (v.UsedMb / 1024f).ToString("0.0", MainForm.Tr) + " / " + MathF.Round(v.TotalMb / 1024f).ToString(MainForm.Tr) + " GB";
 }
