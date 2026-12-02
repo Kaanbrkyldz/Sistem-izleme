@@ -76,6 +76,16 @@ public sealed class MainForm : Form
 
 	private readonly StatusBanner _banner = new StatusBanner();
 
+	private readonly GpuThrottle _throttle = new GpuThrottle();
+
+	private readonly BackgroundCpu _backgroundCpu = new BackgroundCpu();
+
+	private (string Name, double Percent)? _background;
+
+	private bool _backgroundBusy;
+
+	private int _backgroundTick;
+
 	private TableLayoutPanel _root = null!;
 
 	private readonly Card _sensorCard = new Card();
@@ -1047,6 +1057,7 @@ public sealed class MainForm : Form
 					OnGameFinished(finished);
 				}
 				_service.Gaming = _games.CurrentGame != null;
+				WatchBackground();
 				ApplyTrayAndAlarm(s, snapshot.Readings);
 				if (!base.Visible)
 				{
@@ -1131,6 +1142,46 @@ public sealed class MainForm : Form
 		return list;
 	}
 
+	/// <summary>Every 5 s while a game runs, off the UI thread; forgotten as soon as the game closes.</summary>
+	private void WatchBackground()
+	{
+		if (_games.CurrentGame is not string game)
+		{
+			if (_backgroundTick != 0)
+			{
+				_backgroundTick = 0;
+				_background = null;
+				_backgroundCpu.Reset();
+			}
+			return;
+		}
+		if (++_backgroundTick % 5 != 0 || _backgroundBusy)
+		{
+			return;
+		}
+		_backgroundBusy = true;
+		_ = SampleBackgroundAsync(game);
+	}
+
+	private async Task SampleBackgroundAsync(string game)
+	{
+		try
+		{
+			(string Name, double Percent)? top = await _backgroundCpu.SampleAsync(game);
+			if (_games.CurrentGame == game)
+			{
+				_background = top;
+			}
+		}
+		catch
+		{
+		}
+		finally
+		{
+			_backgroundBusy = false;
+		}
+	}
+
 	private void ApplyTrayAndAlarm(Summary s, IReadOnlyList<SensorReading> readings)
 	{
 		string text = "CPU " + Fmt(s.CpuTemp, "°C", 0) + "  •  GPU " + Fmt(s.GpuTemp, "°C", 0) + "  •  " + Fmt(s.TotalPower, "W", 0);
@@ -1164,6 +1215,15 @@ public sealed class MainForm : Form
 		if (Alarms.Vram(readings, s.GpuName) is { } vram && vram.UsedMb >= vram.TotalMb * 0.95f)
 		{
 			warn.Add("VRAM dolu: " + Alarms.VramText(vram));
+		}
+		float? GpuCore(SensorType type) => readings.FirstOrDefault(r => r.HardwareName == s.GpuName && r.SensorType == type && r.Name == "GPU Core")?.Value;
+		if (_throttle.Push(DateTime.Now, GpuCore(SensorType.Load), s.GpuTemp, GpuCore(SensorType.Clock)))
+		{
+			warn.Add("GPU ısıdan yavaşlıyor");
+		}
+		if (_background is { } bg)
+		{
+			warn.Add("Arka planda: " + bg.Name + " %" + Math.Round(bg.Percent).ToString(Tr));
 		}
 		(string bannerText, int level) = Alarms.Banner(hot, warn, loading: false);
 		_banner.Set(bannerText, level);
