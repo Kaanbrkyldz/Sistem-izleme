@@ -42,15 +42,15 @@ public static class Updater
 		return http;
 	}
 
-	/// <summary>Newer release than <paramref name="current"/>, or null (also on any network/parse problem).</summary>
-	public static async Task<UpdateInfo?> CheckAsync(Version current)
+	/// <summary>Newer release than <paramref name="current"/>, or null; network/parse problems also give null unless <paramref name="quiet"/> is false.</summary>
+	public static async Task<UpdateInfo?> CheckAsync(Version current, bool quiet = true)
 	{
 		try
 		{
 			string json = await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases/latest");
 			return Parse(json, current);
 		}
-		catch
+		catch when (quiet)
 		{
 			return null; // offline, rate limited, no release yet: just no badge
 		}

@@ -31,7 +31,7 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 - Ayarlar (alarm eşikleri, filtre, grafik aralığı, pencere ve mini konumu) hatırlanır
 - Simge durumuna küçültünce saatin yanına iner
 - **Windows ile başlat**: açıksa bilgisayar açılınca onay sormadan tepside başlar (Görev Zamanlayıcı)
-- **Otomatik güncelleme**: yeni sürüm çıkınca üstte mavi "Güncelleme var" düğmesi belirir; tıklayınca indirip doğrular ve kendini yeniden başlatır
+- **Otomatik güncelleme**: yeni sürüm çıkınca üstte mavi "Güncelleme var" düğmesi belirir; tıklayınca indirip doğrular ve kendini yeniden başlatır. Tepsi menüsü → "Güncellemeleri denetle" ile elle de bakılır
 
 ## Notlar
 

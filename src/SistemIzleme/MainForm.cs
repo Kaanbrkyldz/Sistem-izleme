@@ -778,6 +778,10 @@ public sealed class MainForm : Form
 			System.IO.Directory.CreateDirectory(HistoryLog.Folder);
 			System.Diagnostics.Process.Start("explorer.exe", "\"" + HistoryLog.Folder + "\"");
 		});
+		menu.Items.Add("Güncellemeleri denetle", null, async delegate
+		{
+			await CheckUpdateAsync(manual: true);
+		});
 		menu.Items.Add(new ToolStripSeparator());
 		menu.Items.Add("Çıkış", null, delegate
 		{
@@ -817,7 +821,8 @@ public sealed class MainForm : Form
 		ShowBalloon("Oyun raporu", GameWatcher.Describe(report), ToolTipIcon.Info, opensReports: true);
 	}
 
-	private async Task CheckUpdateAsync()
+	/// <summary>Automatic check (silent when up to date or offline), or the tray menu's manual check which always answers.</summary>
+	private async Task CheckUpdateAsync(bool manual = false)
 	{
 		if (_updating || _closing)
 		{
@@ -825,7 +830,29 @@ public sealed class MainForm : Form
 		}
 		string exe = Environment.ProcessPath ?? Application.ExecutablePath;
 		_ = Task.Run(() => Updater.CleanupOld(exe)); // retry leftovers that were locked at startup
-		UpdateInfo? update = await Updater.CheckAsync(Updater.Current);
+		UpdateInfo? update;
+		try
+		{
+			update = await Updater.CheckAsync(Updater.Current, quiet: !manual);
+		}
+		catch
+		{
+			ShowBalloon("Sistem İzleme", "Güncelleme denetlenemedi. İnternet bağlantını kontrol edip tekrar dene.", ToolTipIcon.Warning);
+			return;
+		}
+		if (manual && update == null)
+		{
+			ShowBalloon("Sistem İzleme", "En son sürümü kullanıyorsun (v" + Updater.Current + ").", ToolTipIcon.Info);
+			return;
+		}
+		if (manual && update != null)
+		{
+			_update = update;
+			_updateBadge.SetText("Güncelleme var · v" + update.Version);
+			_updateBadge.Visible = true;
+			await InstallUpdateAsync(); // asks before downloading
+			return;
+		}
 		if (update == null || _closing || update.Version == _update?.Version)
 		{
 			return;
