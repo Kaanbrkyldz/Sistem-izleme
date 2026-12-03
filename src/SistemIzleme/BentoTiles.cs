@@ -214,52 +214,98 @@ public class Card : Panel
 		TextRenderer.DrawText(g, text, font, new Point((int)(r.X + 10 * k), (int)(r.Y + 3 * k)), fg, NoPad);
 	}
 
-	/// <summary>Area + line of the series inside <paramref name="r"/>; newest sample at the right edge.</summary>
-	protected void DrawSpark(Graphics g, Rectangle r, Series s, Color color, float? lo = null, float? hi = null)
+	/// <summary>
+	/// Temperature axis from the visible points, rounded out to 10 °C and at least 30 °C tall,
+	/// so 1-2 °C of noise stays a gentle wave instead of filling the whole chart.
+	/// </summary>
+	public static (float Lo, float Hi) TempScale(Series s)
+	{
+		float lo = float.MaxValue, hi = float.MinValue;
+		for (int i = 0; i < s.Count; i++)
+		{
+			if (s[i] is float v)
+			{
+				lo = Math.Min(lo, v);
+				hi = Math.Max(hi, v);
+			}
+		}
+		if (lo > hi)
+		{
+			return (30f, 60f);
+		}
+		lo = MathF.Floor((lo - 5f) / 10f) * 10f;
+		hi = Math.Max(MathF.Ceiling((hi + 5f) / 10f) * 10f, lo + 30f);
+		return (lo, hi);
+	}
+
+	/// <summary>Horizontal grid lines with value labels left of <paramref name="chart"/>.</summary>
+	protected void DrawGrid(Graphics g, Rectangle chart, float lo, float hi, int lines)
+	{
+		using Pen grid = new Pen(SurfaceAlt);
+		for (int i = 0; i <= lines; i++)
+		{
+			int gy = chart.Bottom - chart.Height * i / lines;
+			g.DrawLine(grid, chart.Left, gy, chart.Right, gy);
+			string l = (lo + (hi - lo) * i / lines).ToString("N0", Tr);
+			Size ls = TextRenderer.MeasureText(g, l, Tiny, Size.Empty, NoPad);
+			TextRenderer.DrawText(g, l, Tiny, new Point(chart.Left - ls.Width - (int)(6 * K), gy - ls.Height / 2), TextFaint, NoPad);
+		}
+	}
+
+	/// <summary>
+	/// Area + line of the series inside <paramref name="r"/>; newest sample at the right edge.
+	/// Stretches without data (app closed) become a faint dotted bridge instead of an empty hole.
+	/// </summary>
+	protected void DrawSpark(Graphics g, Rectangle r, Series s, Color color, float lo, float hi)
 	{
 		if (r.Width < 10 || r.Height < 10)
 		{
 			return;
 		}
-		int points = 0;
-		for (int i = 0; i < s.Count && points < 2; i++)
+		float step = r.Width / (float)(Series.Capacity - 1);
+		int offset = Series.Capacity - s.Count;
+		List<List<PointF>> runs = new List<List<PointF>>();
+		List<PointF>? run = null;
+		for (int i = 0; i < s.Count; i++)
 		{
-			points += s[i].HasValue ? 1 : 0;
+			if (s[i] is not float v)
+			{
+				run = null;
+				continue;
+			}
+			if (run == null)
+			{
+				runs.Add(run = new List<PointF>());
+			}
+			float y = r.Bottom - Math.Clamp((v - lo) / (hi - lo), 0f, 1f) * r.Height;
+			run.Add(new PointF(r.Left + (offset + i) * step, y));
 		}
-		if (points < 2)
+		if (runs.Sum(x => x.Count) < 2)
 		{
 			// a fresh 1 h / 24 h range has nothing to draw yet; say so instead of an empty box
 			TextRenderer.DrawText(g, "Veri toplanıyor…", Tiny, r, TextFaint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
 			return;
 		}
-		float min = lo ?? (s.Min ?? 0f) - 2f;
-		float max = hi ?? (s.Max ?? 1f) + 2f;
-		if (max - min < 4f)
-		{
-			max = min + 4f;
-		}
-		// shortcut: auto scale uses session min/max, so an old spike flattens the line until restart
-		float step = r.Width / (float)(Series.Capacity - 1);
-		int offset = Series.Capacity - s.Count;
 		using Pen pen = new Pen(color, 2f * K) { LineJoin = LineJoin.Round };
-		using SolidBrush area = new SolidBrush(Color.FromArgb(32, color));
-		List<PointF> run = new List<PointF>();
-		for (int i = 0; i <= s.Count; i++)
+		using Pen bridge = new Pen(Color.FromArgb(110, color), 1.5f * K) { DashStyle = DashStyle.Dot };
+		using LinearGradientBrush area = new LinearGradientBrush(new Rectangle(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(80, color), Color.FromArgb(0, color), 90f);
+		using SolidBrush dot = new SolidBrush(color);
+		for (int k = 0; k < runs.Count; k++)
 		{
-			float? v = i < s.Count ? s[i] : null;
-			if (v.HasValue)
+			List<PointF> p = runs[k];
+			if (k > 0)
 			{
-				float y = r.Bottom - Math.Clamp((v.Value - min) / (max - min), 0f, 1f) * r.Height;
-				run.Add(new PointF(r.Left + (offset + i) * step, y));
+				g.DrawLine(bridge, runs[k - 1][^1], p[0]);
+			}
+			if (p.Count == 1)
+			{
+				float d = 3f * K;
+				g.FillEllipse(dot, p[0].X - d / 2, p[0].Y - d / 2, d, d);
 				continue;
 			}
-			if (run.Count >= 2)
-			{
-				List<PointF> poly = new List<PointF>(run) { new PointF(run[^1].X, r.Bottom), new PointF(run[0].X, r.Bottom) };
-				g.FillPolygon(area, poly.ToArray());
-				g.DrawLines(pen, run.ToArray());
-			}
-			run.Clear();
+			List<PointF> poly = new List<PointF>(p) { new PointF(p[^1].X, r.Bottom), new PointF(p[0].X, r.Bottom) };
+			g.FillPolygon(area, poly.ToArray());
+			g.DrawLines(pen, p.ToArray());
 		}
 	}
 
@@ -354,8 +400,17 @@ public sealed class HeroTile : Card
 		y += Tiny.Height + Stat.Height + (int)(16 * K);
 
 		int footer = Tiny.Height;
-		Rectangle spark = new Rectangle(pad, y, Width - 2 * pad, Height - pad - footer - (int)(6 * K) - y);
-		DrawSpark(g, spark, _series, _color);
+		int axis = TextRenderer.MeasureText(g, "888", Tiny, Size.Empty, NoPad).Width + (int)(8 * K);
+		Rectangle spark = new Rectangle(pad + axis, y + Tiny.Height / 2, Width - 2 * pad - axis, Height - pad - footer - (int)(10 * K) - y - Tiny.Height / 2);
+		(float lo, float hi) = TempScale(_series);
+		int lines = (int)((hi - lo) / 10f);
+		if (lines > 6)
+		{
+			lines = (lines + 1) / 2; // 20 °C steps keep the labels readable on a wide range
+			hi = lo + lines * 20f;
+		}
+		DrawGrid(g, spark, lo, hi, lines);
+		DrawSpark(g, spark, _series, _color, lo, hi);
 		int fy = Height - pad - footer + (int)(2 * K);
 		TextRenderer.DrawText(g, "−" + History.RangeLabels[_range], Tiny, new Point(pad, fy), TextFaint, NoPad);
 		string mm = _series.Min.HasValue ? "min " + _series.Min.Value.ToString("N1", Tr) + " · maks " + _series.Max!.Value.ToString("N1", Tr) : "";
@@ -448,17 +503,7 @@ public sealed class PowerTile : Card
 		top = MathF.Ceiling(top * 1.15f / 40f) * 40f;
 		int axis = TextRenderer.MeasureText(g, "888", Tiny, Size.Empty, NoPad).Width + (int)(8 * K);
 		Rectangle chart = new Rectangle(pad + axis, y + Tiny.Height / 2, Width - 2 * pad - axis, Height - pad - y - Tiny.Height);
-		using (Pen grid = new Pen(SurfaceAlt))
-		{
-			for (int i = 0; i <= 2; i++)
-			{
-				int gy = chart.Bottom - chart.Height * i / 2;
-				g.DrawLine(grid, chart.Left, gy, chart.Right, gy);
-				string l = (top * i / 2f).ToString("N0", Tr);
-				Size ls = TextRenderer.MeasureText(g, l, Tiny, Size.Empty, NoPad);
-				TextRenderer.DrawText(g, l, Tiny, new Point(chart.Left - ls.Width - (int)(6 * K), gy - ls.Height / 2), TextFaint, NoPad);
-			}
-		}
+		DrawGrid(g, chart, 0f, top, 2);
 		DrawSpark(g, chart, _series, Accent, 0f, top);
 	}
 
