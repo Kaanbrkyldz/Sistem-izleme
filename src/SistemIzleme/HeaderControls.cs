@@ -314,10 +314,13 @@ public sealed class PillButton : FlatControl
 {
 	private readonly string _text;
 
-	public PillButton(string text)
+	private readonly bool _miniIcon;
+
+	public PillButton(string text, bool miniIcon = true)
 	{
 		_text = text;
-		Size = new Size(TextWidth(text) + (int)(48 * K), FieldHeight);
+		_miniIcon = miniIcon;
+		Size = new Size(TextWidth(text) + (int)((miniIcon ? 48 : 30) * K), FieldHeight);
 	}
 
 	protected override void OnPaint(PaintEventArgs e)
@@ -325,6 +328,11 @@ public sealed class PillButton : FlatControl
 		Graphics g = Begin(e);
 		bool hover = ClientRectangle.Contains(Mouse);
 		FillRound(g, new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), hover ? FieldHover : Field, CardBorder);
+		if (!_miniIcon)
+		{
+			TextRenderer.DrawText(g, _text, Font, new Point((int)(15 * K), (Height - Font.Height) / 2), TextMain, TextFormatFlags.NoPadding);
+			return;
+		}
 		float s = 12 * K, x = 13 * K, y = (Height - s) / 2;
 		using (Pen pen = new Pen(TextMain, 1.3f * K))
 		{

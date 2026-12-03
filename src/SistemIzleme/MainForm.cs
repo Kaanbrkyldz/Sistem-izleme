@@ -100,6 +100,10 @@ public sealed class MainForm : Form
 
 	private readonly PillButton _miniButton = new PillButton("Mini mod");
 
+	private readonly PillButton _checkUpdateButton = new PillButton("Güncellemeleri denetle", miniIcon: false);
+
+	private bool _checkingUpdate;
+
 	private readonly MiniForm _mini = new MiniForm(AppIcon);
 
 	private readonly UpdateBadge _updateBadge = new UpdateBadge();
@@ -502,7 +506,7 @@ public sealed class MainForm : Form
 		{
 			Dock = DockStyle.Fill,
 			ColumnCount = 1,
-			RowCount = 5,
+			RowCount = 6,
 			Padding = new Padding(S(12), S(10), S(12), S(12)),
 			BackColor = Bg
 		};
@@ -513,6 +517,7 @@ public sealed class MainForm : Form
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(484)));
 		root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+		root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0f)); // empty filler below the collapsed table
 
 		root.Controls.Add(BuildHeader(), 0, 0);
 		_banner.Margin = new Padding(S(6), S(4), S(6), S(8));
@@ -581,14 +586,16 @@ public sealed class MainForm : Form
 		base.Controls.Add(root);
 	}
 
-	/// <summary>Collapsed: the tiles take the freed space and the grid is not updated.</summary>
+	/// <summary>Collapsed: the tiles grow into most of the freed space (not all, so the graphs stay compact), the table filter hides and the grid is not updated.</summary>
 	private void ApplySensorsOpen()
 	{
 		bool open = _settings.SensorsOpen;
 		_sensorCard.Title = open ? "Tüm sensörler  ▾" : "Tüm sensörler  ▸";
 		_root.SuspendLayout();
-		_root.RowStyles[3] = open ? new RowStyle(SizeType.Absolute, S(484)) : new RowStyle(SizeType.Percent, 100f);
+		_root.RowStyles[3] = open ? new RowStyle(SizeType.Absolute, S(484)) : new RowStyle(SizeType.Percent, 80f);
 		_root.RowStyles[4] = open ? new RowStyle(SizeType.Percent, 100f) : new RowStyle(SizeType.Absolute, S(52));
+		_root.RowStyles[5] = open ? new RowStyle(SizeType.Absolute, 0f) : new RowStyle(SizeType.Percent, 20f);
+		_filter.Visible = open; // it only filters the table
 		_grid.Visible = open;
 		_rowKeys.Clear(); // rows were not updated while collapsed
 		_root.ResumeLayout();
@@ -694,6 +701,24 @@ public sealed class MainForm : Form
 			await ToggleAutostartAsync();
 		};
 		right.Controls.Add(_autostart);
+		_checkUpdateButton.Margin = new Padding(0, S(2), S(12), 0);
+		_checkUpdateButton.Click += async delegate
+		{
+			if (_checkingUpdate)
+			{
+				return; // a slow network should not stack up answers
+			}
+			_checkingUpdate = true;
+			try
+			{
+				await CheckUpdateAsync(manual: true);
+			}
+			finally
+			{
+				_checkingUpdate = false;
+			}
+		};
+		right.Controls.Add(_checkUpdateButton);
 		_miniButton.Margin = new Padding(0, S(2), 0, 0);
 		_miniButton.Click += delegate
 		{
@@ -740,6 +765,14 @@ public sealed class MainForm : Form
 		_updateBadge.VisibleChanged += delegate
 		{
 			Relayout();
+		};
+		_filter.VisibleChanged += delegate
+		{
+			Relayout();
+		};
+		_status.SizeChanged += delegate
+		{
+			Relayout(); // the clock text arrives after the first layout and widens the left group
 		};
 		_updateBadge.Resize += delegate
 		{
