@@ -506,6 +506,8 @@ public sealed class MainForm : Form
 			Padding = new Padding(S(12), S(10), S(12), S(12)),
 			BackColor = Bg
 		};
+		// without an explicit style the single column auto-sizes to its widest child (the one-line header) and spills past the window
+		root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(56)));
 		root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
