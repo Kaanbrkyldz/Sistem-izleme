@@ -26,7 +26,7 @@ Kurulum yok: indirip çift tıklamanız yeterli. Windows 10/11, 64 bit. .NET kur
 - **Isınma eğilimi**: son 7 günü 2-4 hafta öncesiyle *aynı güç seviyesinde* karşılaştırır; CPU/GPU 5 °C'den fazla ısınmışsa toz/fan/macun uyarısı verir (en az 2 hafta kayıt gerekir)
 - **Mini mod**: her zaman üstte duran küçük pencere; **Ctrl+Alt+M** ile her yerden aç/kapat, sağ tıkla saydamlık ve "tıklamayı geçir" (fare oyuna gider; kapatmak için tepsi menüsü)
 - **Tepside canlı sıcaklık**: tepsi simgesi CPU sıcaklığını rakamla gösterir, renk sıcaklığa göre değişir
-- **Geçmiş**: grafikler 2 dk / 1 sa / 24 sa; her dakika `%AppData%\SistemIzleme\gecmis\` altına Excel'de açılan CSV yazılır (30 gün saklanır)
+- **Geçmiş**: grafikler son 2 saati gösterir (program kapalıyken boşluk bırakmaz); her dakika `%AppData%\SistemIzleme\gecmis\` altına Excel'de açılan CSV yazılır (30 gün saklanır)
 - **Oyun raporu**: CS2, Valorant, Fortnite gibi bir oyun kapanınca süre, en yüksek CPU/GPU sıcaklığı, ortalama güç ve harcanan enerji (kWh) bildirilir; tepsi menüsü → Oyun raporları; her maçın sıcaklık grafiği ve aynı oyunun önceki maçlarıyla karşılaştırma. Oyun listesi `ayarlar.json` içinde düzenlenebilir
 - Ayarlar (alarm eşikleri, filtre, grafik aralığı, pencere ve mini konumu) hatırlanır
 - Simge durumuna küçültünce saatin yanına iner

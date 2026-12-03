@@ -117,7 +117,6 @@ public sealed class MainForm : Form
 
 	private bool _updating;
 
-	private readonly Segmented _range = new Segmented(History.RangeLabels);
 
 	private readonly TrayTemperature _trayTemp = new TrayTemperature();
 
@@ -424,11 +423,11 @@ public sealed class MainForm : Form
 		_started = true;
 		ListenForShowSignal();
 		_status.Text = "Sensörler yükleniyor…";
-		// long charts continue from the per-minute log instead of starting empty after every restart
+		// charts continue from the per-minute log instead of starting empty after every restart
 		List<HistoryLog.Row> rows = await Task.Run(() =>
 		{
 			HistoryLog.DeleteOld();
-			return HistoryLog.ReadRecent(TimeSpan.FromHours(24));
+			return HistoryLog.ReadRecent(TimeSpan.FromHours(2));
 		});
 		_cpuHero.History.SeedMinutes(HistoryLog.Minutes(rows, r => r.CpuTemp));
 		_gpuHero.History.SeedMinutes(HistoryLog.Minutes(rows, r => r.GpuTemp));
@@ -647,22 +646,12 @@ public sealed class MainForm : Form
 			Anchor = AnchorStyles.Right
 		};
 		// saved values first, handlers after, so restoring them does not trigger saves or refreshes
-		_range.SelectedIndex = Math.Clamp(_settings.HistoryRange, 0, 2);
-		ApplyRange();
 		_filter.SelectedIndex = Math.Clamp(_settings.Filter, 0, 2);
 		_cpuAlarm.Value = _settings.CpuAlarm;
 		_gpuAlarm.Value = _settings.GpuAlarm;
 		_topMost.Checked = _settings.TopMost;
 		base.TopMost = _settings.TopMost;
 
-		_range.Margin = new Padding(0, S(2), S(12), 0);
-		_range.SelectedIndexChanged += delegate
-		{
-			ApplyRange();
-			_settings.HistoryRange = _range.SelectedIndex;
-			_settings.Save();
-		};
-		right.Controls.Add(_range);
 		_filter.Margin = new Padding(0, S(2), S(12), 0);
 		_filter.SelectedIndexChanged += async delegate
 		{
@@ -779,11 +768,6 @@ public sealed class MainForm : Form
 			Relayout();
 		};
 		return header;
-	}
-
-	private void ApplyRange()
-	{
-		_cpuHero.Range = _gpuHero.Range = _powerTile.Range = _range.SelectedIndex;
 	}
 
 	private void BuildTray()

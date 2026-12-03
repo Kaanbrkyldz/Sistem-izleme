@@ -45,9 +45,6 @@ public sealed class Settings
 
 	public int Filter { get; set; }
 
-	/// <summary>0 = 2 min, 1 = 1 h, 2 = 24 h.</summary>
-	public int HistoryRange { get; set; }
-
 	/// <summary>Main window bounds (normal state); null = centered default.</summary>
 	public int[]? Window { get; set; }
 
