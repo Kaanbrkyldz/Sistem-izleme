@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,11 +51,20 @@ fun SquadScreen(state: State, onChange: ((State) -> State) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<Player?>(null) }
     val exists = state.hasPlayer(name)
+    val list = rememberLazyListState()
+    var added by remember { mutableStateOf(false) }
+
+    // Yeni oyuncu listenin sonuna eklenir; klavye açıkken de görünsün.
+    LaunchedEffect(state.players.size) {
+        if (added) list.animateScrollToItem(state.players.lastIndex)
+        added = false
+    }
 
     fun add(team: Team) {
         val entered = name
         onChange { it.addPlayer(entered, team) }
         name = ""
+        added = true
     }
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).padding(top = 12.dp)) {
@@ -104,7 +115,7 @@ fun SquadScreen(state: State, onChange: ((State) -> State) -> Unit) {
                 stringResource(R.string.squad_counts, state.squad(Team.BLACK).size, state.squad(Team.WHITE).size),
                 fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
             )
-            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(state.players, key = { it.id }) { player ->
                     SquadRow(
                         player,

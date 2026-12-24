@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -118,7 +119,8 @@ fun App(state: State, showAddWidget: Boolean, onAddWidget: () -> Unit, onChange:
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            // consume: klavye açılınca alt çubuğun payı ikinci kez eklenmesin
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 when (tab) {
                     Tab.MATCH -> MatchScreen(state, showAddWidget, onAddWidget, { tab = Tab.SQUAD }, onChange)
                     Tab.SQUAD -> SquadScreen(state, onChange)
