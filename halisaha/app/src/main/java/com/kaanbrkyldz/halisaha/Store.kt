@@ -5,7 +5,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Tek doğru kaynak: hem uygulama ekranı hem widget buradan okur ve buraya yazar. */
+/** Tek doğru kaynak: uygulama ekranı, widget, bildirim ve sesli komut buradan okur ve buraya yazar. */
 object Store {
     private var flow: MutableStateFlow<State>? = null
 
@@ -28,5 +28,6 @@ object Store {
         prefs(context).edit(commit = true) { putString("state", next.toJson()) }
         current.value = next
         ScoreWidget.refresh(context)
+        MatchNotification.refresh(context)
     }
 }

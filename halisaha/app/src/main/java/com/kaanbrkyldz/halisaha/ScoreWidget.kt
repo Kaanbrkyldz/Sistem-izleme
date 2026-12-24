@@ -20,6 +20,7 @@ class ScoreWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val state = Store.state(context).value
         ids.forEach { manager.updateAppWidget(it, build(context, it, state)) }
+        MatchNotification.refresh(context) // telefon yeniden başlayınca bildirim de geri gelsin
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -100,7 +101,7 @@ class ScoreWidget : AppWidgetProvider() {
                 setOnClickFillInIntent(R.id.row, Intent().putExtra(EXTRA_PLAYER, player.id))
             }
 
-        private fun bold(text: String) = SpannableString(text).apply {
+        fun bold(text: String) = SpannableString(text).apply {
             setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
@@ -108,11 +109,16 @@ class ScoreWidget : AppWidgetProvider() {
             .setAction(name)
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND) // basış sıraya girmeden hemen işlensin
 
-        private fun teamAction(context: Context, name: String, team: Team): PendingIntent =
+        fun teamAction(context: Context, name: String, team: Team): PendingIntent =
             PendingIntent.getBroadcast(
                 context, team.ordinal, action(context, name).putExtra(EXTRA_TEAM, team.name),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+
+        fun playerAction(context: Context, playerId: Int): PendingIntent = PendingIntent.getBroadcast(
+            context, playerId, action(context, ACTION_PLAYER).putExtra(EXTRA_PLAYER, playerId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         // Listede her satır kendi oyuncusunu bu şablona eklediği için değiştirilebilir olmak zorunda.
         private fun playerTemplate(context: Context): PendingIntent {

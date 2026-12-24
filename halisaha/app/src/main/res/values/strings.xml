@@ -44,4 +44,38 @@
     <string name="delete_match">Bu maçı sil</string>
     <string name="delete_match_title">Bu maç silinsin mi?</string>
     <string name="delete_match_text">Skor ve gol atanlar geri getirilemez.</string>
+
+    <string name="channel_match">Maç skoru</string>
+    <string name="score_line">Siyah %1$d – %2$d Beyaz</string>
+    <string name="lock_screen">Kilit ekranında</string>
+    <string name="voice">Sesli komut</string>
+    <string name="listening">Dinliyor</string>
+    <string name="voice_preparing">Ses tanıma hazırlanıyor…</string>
+    <string name="voice_hint">“%1$s gol attı” ya da sadece “%1$s” de. Yanlışsa “geri al”.</string>
+    <string name="voice_hint_goal">“%1$s gol attı” de. Yanlışsa “geri al”.</string>
+    <string name="voice_no_squad">Önce Kadro\'dan oyuncu ekle.</string>
+    <string name="voice_heard">Duyduğum: %1$s</string>
+    <string name="voice_failed">Mikrofon açılamadı. Mikrofonu kullanan başka bir uygulama varsa kapatıp yeniden dene.</string>
+    <string name="voice_needs_goal">Sadece “gol” denince yaz</string>
+    <string name="say_goal">Gol, %1$s. Siyah %2$d, beyaz %3$d.</string>
+    <string name="say_undone">Son gol silindi. Siyah %1$d, beyaz %2$d.</string>
+    <string name="permission_denied">İzin verilmediği için açılamadı. Telefon ayarlarından uygulamaya izin ver.</string>
+
+    <string name="edit_player">%1$s adlı oyuncuyu düzenle</string>
+    <string name="edit_title">Oyuncuyu düzenle</string>
+    <string name="voice_name">Sesle söylenen ad (isteğe bağlı)</string>
+    <string name="voice_known">Sesle tanınır: “%1$s” de.</string>
+    <string name="voice_unknown">Bu ad sesle tanınmıyor. Aşağıya lakabını ya da yaygın bir adını yaz.</string>
+    <string name="voice_unknown_short">Sesle tanınmaz</string>
+    <string name="save">Kaydet</string>
+
+    <string name="import_button">Ekran görüntüsünden kur</string>
+    <string name="import_share_label">Kadroyu kur</string>
+    <string name="import_reading">Kadro okunuyor…</string>
+    <string name="import_title">Kadro bu mu?</string>
+    <string name="import_help">Takımı yanlışsa isme dokun, karşı tarafa geçsin. Listede olmayan kayıtlı oyuncular “Yok” yapılır.</string>
+    <string name="import_new">yeni</string>
+    <string name="import_apply">Kadroyu kur</string>
+    <string name="import_failed">Bu resimde kadro bulunamadı. Kadrova\'daki saha görünümünün tam ekran görüntüsünü seç.</string>
+    <string name="ok">Tamam</string>
 </resources>

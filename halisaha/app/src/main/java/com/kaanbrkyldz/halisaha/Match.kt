@@ -5,8 +5,18 @@ import org.json.JSONObject
 
 enum class Team { BLACK, WHITE }
 
-/** [team] null ise oyuncu kayıtlı ama bu maçta oynamıyor. */
-data class Player(val id: Int, val name: String, val team: Team?)
+/**
+ * [team] null ise oyuncu kayıtlı ama bu maçta oynamıyor.
+ * [voiceName] isim sesle tanınmıyorsa maçta söylenecek ad.
+ * [lineupName] kadro ekran görüntüsündeki yazılışı; isim sonradan değişse de haftaya aynı kişiyi bulmak için.
+ */
+data class Player(
+    val id: Int,
+    val name: String,
+    val team: Team?,
+    val voiceName: String? = null,
+    val lineupName: String? = null,
+)
 
 /** [playerId] null ise golü kimin attığı yazılmamış. */
 data class Goal(val team: Team, val playerId: Int?, val at: Long)
@@ -22,10 +32,21 @@ data class State(
     val players: List<Player> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val history: List<PastMatch> = emptyList(),
+    /** Skor kilit ekranında bildirim olarak dursun mu. */
+    val onLockScreen: Boolean = false,
+    /** Sesli komutta isim tek başına yetmesin, "gol" de densin. */
+    val voiceNeedsGoal: Boolean = false,
 ) {
     fun squad(team: Team) = players.filter { it.team == team }
     fun score(team: Team) = goals.count { it.team == team }
     fun goalsOf(playerId: Int) = goals.count { it.playerId == playerId }
+    /** Dar yerler için: ilk isim bu maçta tekse o, değilse tam isim. */
+    fun shortName(player: Player): String {
+        val first = player.name.substringBefore(' ')
+        val shared = players.any { it.id != player.id && it.team != null && it.name.substringBefore(' ').equals(first, true) }
+        return if (shared) player.name else first
+    }
+
     fun unnamedGoals(team: Team) = goals.count { it.team == team && it.playerId == null }
 
     fun addGoal(team: Team, now: Long) = copy(goals = goals + Goal(team, null, now))
@@ -49,6 +70,9 @@ data class State(
         return if (index < 0) this else copy(goals = goals.filterIndexed { i, _ -> i != index })
     }
 
+    /** Hangi takımın olduğuna bakmadan en son yazılan golü siler. */
+    fun undoLastGoal() = copy(goals = goals.dropLast(1))
+
     fun hasPlayer(name: String) = players.any { it.name.equals(name.trim(), ignoreCase = true) }
 
     fun addPlayer(name: String, team: Team): State {
@@ -60,15 +84,26 @@ data class State(
     fun setTeam(playerId: Int, team: Team?) =
         copy(players = players.map { if (it.id == playerId) it.copy(team = team) else it })
 
+    fun editPlayer(playerId: Int, name: String, voiceName: String?): State {
+        val clean = name.trim()
+        if (clean.isEmpty() || players.any { it.id != playerId && it.name.equals(clean, ignoreCase = true) }) return this
+        return copy(players = players.map {
+            if (it.id == playerId) it.copy(name = clean, voiceName = voiceName?.trim()?.ifEmpty { null }) else it
+        })
+    }
+
     /** Oyuncunun bu maçtaki golleri skorda kalır, isimsiz gole döner. */
     fun removePlayer(playerId: Int) = copy(
         players = players.filter { it.id != playerId },
         goals = goals.map { if (it.playerId == playerId) it.copy(playerId = null) else it },
     )
 
-    /** Maçı geçmişe yazar, skoru sıfırlar; kadro aynı kalır. */
-    fun finishMatch(now: Long) =
-        copy(goals = emptyList(), history = listOf(PastMatch(now, side(Team.BLACK), side(Team.WHITE))) + history)
+    /** Maçı geçmişe yazar, skoru sıfırlar, bildirimi kaldırır; kadro aynı kalır. */
+    fun finishMatch(now: Long) = copy(
+        goals = emptyList(),
+        history = listOf(PastMatch(now, side(Team.BLACK), side(Team.WHITE))) + history,
+        onLockScreen = false,
+    )
 
     fun deletePast(match: PastMatch) = copy(history = history - match)
 
@@ -83,6 +118,7 @@ data class State(
     fun toJson(): String = JSONObject()
         .put("players", JSONArray(players.map {
             JSONObject().put("id", it.id).put("name", it.name).putOpt("team", it.team?.name)
+                .putOpt("voiceName", it.voiceName).putOpt("lineupName", it.lineupName)
         }))
         .put("goals", JSONArray(goals.map {
             JSONObject().put("team", it.team.name).putOpt("player", it.playerId).put("at", it.at)
@@ -90,6 +126,8 @@ data class State(
         .put("history", JSONArray(history.map {
             JSONObject().put("endedAt", it.endedAt).put("black", it.black.toJson()).put("white", it.white.toJson())
         }))
+        .put("onLockScreen", onLockScreen)
+        .put("voiceNeedsGoal", voiceNeedsGoal)
         .toString()
 
     companion object {
@@ -99,7 +137,10 @@ data class State(
             val json = JSONObject(text)
             return State(
                 players = json.getJSONArray("players").objects().map {
-                    Player(it.getInt("id"), it.getString("name"), it.optString("team").toTeam())
+                    Player(
+                        it.getInt("id"), it.getString("name"), it.optString("team").toTeam(),
+                        it.optString("voiceName").ifEmpty { null }, it.optString("lineupName").ifEmpty { null },
+                    )
                 },
                 goals = json.getJSONArray("goals").objects().map {
                     Goal(Team.valueOf(it.getString("team")), if (it.has("player")) it.getInt("player") else null, it.getLong("at"))
@@ -107,6 +148,8 @@ data class State(
                 history = json.getJSONArray("history").objects().map {
                     PastMatch(it.getLong("endedAt"), it.getJSONObject("black").toSide(), it.getJSONObject("white").toSide())
                 },
+                onLockScreen = json.optBoolean("onLockScreen"),
+                voiceNeedsGoal = json.optBoolean("voiceNeedsGoal"),
             )
         }
     }

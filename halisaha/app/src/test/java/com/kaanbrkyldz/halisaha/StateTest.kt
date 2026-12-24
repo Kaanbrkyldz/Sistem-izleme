@@ -73,5 +73,17 @@ class StateTest {
         val s = base.setTeam(2, null).addPlayerGoal(1, 5).addGoal(Team.WHITE, 6).finishMatch(7).addGoal(Team.BLACK, 8)
         assertEquals(s, State.fromJson(s.toJson()))
         assertNull(State.fromJson(s.toJson()).players[1].team)
+        val extra = s.editPlayer(1, "Ali Can", "kartal").copy(onLockScreen = true, voiceNeedsGoal = true)
+        assertEquals(extra, State.fromJson(extra.toJson()))
+    }
+
+    @Test fun `1_0 surumunun kaydi okunur`() {
+        val old = """{"players":[{"id":1,"name":"Ali","team":"BLACK"}],"goals":[{"team":"BLACK","player":1,"at":5}],"history":[]}"""
+        assertEquals(State(listOf(Player(1, "Ali", Team.BLACK)), listOf(Goal(Team.BLACK, 1, 5))), State.fromJson(old))
+    }
+
+    @Test fun `kisa isim ayni adli iki kiside tam yazilir`() {
+        val s = State().addPlayer("Ali Kaya", Team.BLACK).addPlayer("Ali Veli", Team.WHITE).addPlayer("Can Er", Team.WHITE)
+        assertEquals(listOf("Ali Kaya", "Ali Veli", "Can"), s.players.map(s::shortName))
     }
 }

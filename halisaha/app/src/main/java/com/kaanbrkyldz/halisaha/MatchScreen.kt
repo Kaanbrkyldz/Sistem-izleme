@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -61,22 +64,22 @@ val Team.colors: TeamColors
     }
 
 @Composable
-fun MatchScreen(
-    state: State,
-    showAddWidget: Boolean,
-    onAddWidget: () -> Unit,
-    onOpenSquad: () -> Unit,
-    onChange: ((State) -> State) -> Unit,
-) {
+fun MatchScreen(state: State, voice: VoiceStatus, actions: AppActions, onOpenSquad: () -> Unit) {
     var confirmFinish by rememberSaveable { mutableStateOf(false) }
+    val listening = voice is VoiceStatus.Preparing || voice is VoiceStatus.Listening
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
-            Team.entries.forEach { TeamPanel(it, state, onOpenSquad, onChange, Modifier.weight(1f)) }
+            Team.entries.forEach { TeamPanel(it, state, onOpenSquad, actions.onChange, Modifier.weight(1f)) }
         }
-        if (showAddWidget) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            Switch(R.drawable.ic_lock, stringResource(R.string.lock_screen), state.onLockScreen, Modifier.weight(1f), actions.onLockScreen)
+            Switch(R.drawable.ic_mic, stringResource(R.string.voice), listening, Modifier.weight(1f), actions.onVoice)
+        }
+        VoiceLine(state, voice, actions.onChange)
+        actions.onAddWidget?.let { addWidget ->
             OutlinedButton(
-                onAddWidget, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                addWidget, Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 border = BorderStroke(1.5.dp, Palette.OnTurfDim),
             ) {
                 Text(stringResource(R.string.add_widget), fontSize = 16.sp)
@@ -95,8 +98,60 @@ fun MatchScreen(
             text = stringResource(R.string.finish_text, state.score(Team.BLACK), state.score(Team.WHITE)),
             action = stringResource(R.string.finish_confirm),
             onDismiss = { confirmFinish = false },
-            onConfirm = { onChange { it.finishMatch(System.currentTimeMillis()) } },
+            onConfirm = actions.onFinish,
         )
+    }
+}
+
+@Composable
+private fun Switch(@DrawableRes icon: Int, label: String, on: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+    val ink = if (on) Palette.Black else Color.White
+    Row(
+        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (on) Palette.White else Palette.TurfDeep)
+            .toggleable(on, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = ink)
+        Text(label, color = ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+    }
+}
+
+/** Sesli komut açıkken ne deneceğini ve en son ne duyulduğunu gösterir. */
+@Composable
+private fun VoiceLine(state: State, voice: VoiceStatus, onChange: ((State) -> State) -> Unit) {
+    if (voice == VoiceStatus.Off) return
+    val example = (voice as? VoiceStatus.Listening)?.example?.let { it.voiceName ?: state.shortName(it) }
+    val heard = (voice as? VoiceStatus.Listening)?.lastHeard
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Text(
+            when {
+                voice is VoiceStatus.Preparing -> stringResource(R.string.voice_preparing)
+                voice is VoiceStatus.Failed -> stringResource(R.string.voice_failed)
+                example == null -> stringResource(R.string.voice_no_squad)
+                heard != null -> stringResource(R.string.voice_heard, heard)
+                state.voiceNeedsGoal -> stringResource(R.string.voice_hint_goal, example)
+                else -> stringResource(R.string.voice_hint, example)
+            },
+            color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
+        )
+        if (voice is VoiceStatus.Listening) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(state.voiceNeedsGoal, role = Role.Checkbox) { on -> onChange { it.copy(voiceNeedsGoal = on) } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    state.voiceNeedsGoal, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp),
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = Palette.White, checkmarkColor = Palette.Black, uncheckedColor = Palette.OnTurfDim,
+                    ),
+                )
+                Text(stringResource(R.string.voice_needs_goal), fontSize = 15.sp, color = Color.White)
+            }
+        }
     }
 }
 
@@ -210,5 +265,14 @@ fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, 
         text = { Text(text, fontSize = 16.sp) },
         confirmButton = { Button({ onConfirm(); onDismiss() }) { Text(action) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+fun Notice(text: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(text, fontSize = 16.sp) },
+        confirmButton = { Button(onDismiss) { Text(stringResource(R.string.ok)) } },
     )
 }
