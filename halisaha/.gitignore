@@ -1,0 +1,7 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# İmza anahtarı: depo herkese açık, buraya asla eklenmez
+*.jks
+keystore.properties

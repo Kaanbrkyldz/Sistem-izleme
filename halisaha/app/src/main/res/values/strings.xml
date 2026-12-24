@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Halı Saha Skor</string>
+    <string name="widget_name">Skor tabelası</string>
+    <string name="widget_description">Skoru ve kimin gol attığını ana ekrandan yaz</string>
+    <string name="black">Siyah</string>
+    <string name="white">Beyaz</string>
+    <string name="black_caps">SİYAH</string>
+    <string name="white_caps">BEYAZ</string>
+    <string name="none">Yok</string>
+    <string name="black_plus">Siyah takıma gol ekle</string>
+    <string name="black_minus">Siyah takımın son golünü sil</string>
+    <string name="white_plus">Beyaz takıma gol ekle</string>
+    <string name="white_minus">Beyaz takımın son golünü sil</string>
+    <string name="player_goal_action">%1$s, %2$d gol. Gol yazmak için dokun</string>
+    <string name="add_players">Oyuncu eklemek için dokun</string>
+
+    <string name="tab_match">Maç</string>
+    <string name="tab_squad">Kadro</string>
+    <string name="tab_history">Geçmiş</string>
+
+    <string name="unnamed_goals">İsimsiz gol: %1$d</string>
+    <string name="add_widget">Widget\'ı ana ekrana ekle</string>
+    <string name="finish_match">Maçı bitir</string>
+    <string name="finish_title">Maç bitti mi?</string>
+    <string name="finish_text">Siyah %1$d – %2$d Beyaz geçmişe kaydedilir ve skor sıfırlanır. Kadro aynı kalır.</string>
+    <string name="finish_confirm">Kaydet ve sıfırla</string>
+    <string name="cancel">Vazgeç</string>
+
+    <string name="player_name">Oyuncu adı</string>
+    <string name="player_exists">Bu isim zaten kadroda</string>
+    <string name="add_to_black">Siyaha ekle</string>
+    <string name="add_to_white">Beyaza ekle</string>
+    <string name="squad_counts">Siyah %1$d, Beyaz %2$d kişi</string>
+    <string name="squad_empty">Oyuncuları bir kez ekle. Her hafta sadece takımlarını değiştir, gelmeyeni “Yok” yap.</string>
+    <string name="delete_player">%1$s adlı oyuncuyu sil</string>
+    <string name="delete_player_title">%1$s silinsin mi?</string>
+    <string name="delete_player_text">Bu maçta attığı %1$d gol skorda kalır ama isimsiz görünür.</string>
+    <string name="delete">Sil</string>
+
+    <string name="history_empty">Biten maçlar burada görünür: skor, golleri atanlar ve atamayanlar.</string>
+    <string name="scoreless">Gol yok: %1$s</string>
+    <string name="unnamed_short">isimsiz</string>
+    <string name="delete_match">Bu maçı sil</string>
+    <string name="delete_match_title">Bu maç silinsin mi?</string>
+    <string name="delete_match_text">Skor ve gol atanlar geri getirilemez.</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="44dp"
+    android:background="@drawable/row_white"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="6dp"
+    android:paddingEnd="4dp">
+
+    <TextView
+        android:id="@+id/name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/on_white_dim"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/goals"
+        android:layout_width="wrap_content"
+        android:layout_height="26dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/pill_white"
+        android:gravity="center"
+        android:minWidth="26dp"
+        android:paddingHorizontal="6dp"
+        android:textColor="@color/on_black"
+        android:textSize="15dp"
+        android:textStyle="bold" />
+</LinearLayout>

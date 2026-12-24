@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="turf">#1E6B3C</color>
+    <color name="black_team">#141617</color>
+    <color name="white_team">#F5F4EF</color>
+    <color name="on_black">#FFFFFF</color>
+    <color name="on_black_dim">#B4B9BB</color>
+    <color name="on_white">#141617</color>
+    <color name="on_white_dim">#5A6063</color>
+</resources>
