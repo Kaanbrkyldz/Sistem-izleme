@@ -63,7 +63,7 @@
 
     <string name="edit_player">%1$s adlı oyuncuyu düzenle</string>
     <string name="edit_title">Oyuncuyu düzenle</string>
-    <string name="voice_name">Sesle söylenen ad (isteğe bağlı)</string>
+    <string name="voice_name">Sesle söylenen ad</string>
     <string name="voice_known">Sesle tanınır: “%1$s” de.</string>
     <string name="voice_unknown">Bu ad sesle tanınmıyor. Aşağıya lakabını ya da yaygın bir adını yaz.</string>
     <string name="voice_unknown_short">Sesle tanınmaz</string>
